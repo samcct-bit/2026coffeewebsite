@@ -6,236 +6,117 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: 'unsafe-inline' 'unsafe-eval'; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none';">
     <title>金成淬精品咖啡誌 | 熟豆履歷與職人手沖指南</title>
     <meta name="description" content="查看金成淬各批次咖啡的產地資訊、風味紀錄、烘焙履歷與沖煮參考。">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Serif+TC:wght@300;400;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script>tailwind.config = {theme:{extend:{colors:{'obsidian':'#0c0c0e','coffee-deep':'#16100c','ivory':'#fcfaf7','brass-gold':'#c49a6c','refined-gold':'#d4af37','charcoal':'#1a1a1f'},fontFamily:{sans:['"Noto Sans TC"','"Outfit"','sans-serif'],serif:['"Noto Serif TC"','serif'],outfit:['"Outfit"','sans-serif']}}}}</script>
-    <style>
-body{background-color:#0c0c0e;background-image:radial-gradient(circle at 50% 0%,rgba(34,22,17,.5) 0%,transparent 55%),radial-gradient(circle at 90% 50%,rgba(196,154,108,.04) 0%,transparent 35%);background-attachment:fixed}
-.glass-panel{background:rgba(26,26,31,.55);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(255,255,255,.06)}
-.paper-label{background:linear-gradient(145deg,#fffef9 0%,#fdf9f0 60%,#fcf8ec 100%);box-shadow:0 25px 60px -15px rgba(0,0,0,.7),0 0 0 1px rgba(196,154,108,.12),inset 0 1px 0 rgba(255,255,255,.8);position:relative}
-.paper-label::before{content:'';position:absolute;top:10px;left:10px;right:10px;bottom:10px;border:1px solid rgba(196,154,108,.18);pointer-events:none;z-index:0}
-.flavor-bar-track{height:4px;border-radius:2px;background:rgba(196,154,108,.12);overflow:hidden;margin-top:6px}
-.flavor-bar-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,#c49a6c,#e8c97b,#d4af37);transform:scaleX(0);transform-origin:left;transition:transform 1.1s cubic-bezier(.22,1,.36,1)}
-.flavor-bar-fill.animate{transform:scaleX(1)}
-.score-ring{position:relative;width:100px;height:100px}
-.score-ring svg{transform:rotate(-90deg)}
-.score-circle-bg{fill:none;stroke:rgba(196,154,108,.12);stroke-width:6}
-.score-circle-fill{fill:none;stroke:url(#scoreGradient);stroke-width:6;stroke-linecap:round;stroke-dasharray:283;stroke-dashoffset:283;transition:stroke-dashoffset 1.5s cubic-bezier(.22,1,.36,1)}
-::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#0c0c0e}::-webkit-scrollbar-thumb{background:#2a2420;border-radius:3px}::-webkit-scrollbar-thumb:hover{background:#c49a6c}
-.fade-in{opacity:0;transform:translateY(24px);transition:opacity .75s ease-out,transform .75s ease-out}
-.fade-in.is-visible{opacity:1;transform:none}
-.gold-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(196,154,108,.6),transparent)}
-.attr-row{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-bottom:1px solid rgba(196,154,108,.08)}
-.attr-row:last-child{border-bottom:none}
-.hover-glow:hover{box-shadow:0 0 20px rgba(196,154,108,.15),0 8px 30px rgba(0,0,0,.4);border-color:rgba(196,154,108,.25)!important}
-    </style>
+    <link rel="stylesheet" href="./css/public-site.css?v=20261213">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&amp;display=swap">
     <script src="./js/safe_dom.js"></script>
-    <link rel="stylesheet" href="./css/public-site.css?v=20261023">
+    <script src="./js/selection.js?v=20261213"></script>
 </head>
-<body class="public-site public-bean text-ivory font-sans antialiased selection:bg-brass-gold selection:text-obsidian min-h-screen flex flex-col">
-    <a class="skip-link" href="#bean-detail">跳至豆款資料</a>
+<body class="bean" id="top">
+<header class="wrap">
+  <a class="brand" href="./index.html"><img src="./7204.webp" alt=""><div>金成淬<small>GAN-SING-KIM</small></div></a>
 
-    <nav class="w-full px-6 py-4 flex items-center gap-2 text-xs text-gray-500 font-outfit border-b border-white/5 fade-in is-visible">
-        <a href="./index.html" class="hover:text-brass-gold transition-colors flex items-center gap-1">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-            首頁
-        </a>
-        <span class="text-gray-700">/</span>
-        <span class="text-brass-gold/80" id="breadcrumb-name">精品豆履歷</span>
-    </nav>
-
-    <header class="w-full pt-10 pb-6 flex flex-col items-center justify-center fade-in is-visible">
-        <a href="./index.html" class="block hover:opacity-90 transition-opacity duration-300 z-30 mb-5" title="返回首頁">
-            <div class="w-16 h-16 md:w-20 md:h-20 rounded-full overflow-hidden bg-white/95 p-1 shadow-[0_0_30px_rgba(196,154,108,0.25)] hover:scale-105 transition-transform duration-500 mx-auto flex items-center justify-center">
-                <img src="./logo/7204.webp" alt="金成淬 Logo" class="w-full h-full object-contain mix-blend-multiply contrast-125 grayscale" onerror="this.src='./7204.webp';">
-            </div>
-        </a>
-        <div class="text-center space-y-2 px-4">
-            <span class="block text-brass-gold tracking-[0.4em] text-xs font-outfit uppercase">GOLDEN COFFEE SELECTION · ALCHEMY OF REFINEMENT</span>
-            <h1 class="text-2xl md:text-4xl font-serif font-bold tracking-widest text-white leading-tight mt-2" id="header-bean-title">精品熟豆履歷與淬煉賞析</h1>
-            <p class="text-gray-500 tracking-[0.25em] text-xs font-outfit uppercase mt-1" id="header-bean-subtitle">GÀN-SÎNG-KIM CRAFT ROAST PROFILE</p>
-        </div>
-    </header>
-
-    <p id="publication-empty" role="status" class="hidden text-center text-gray-300 px-4 py-12">此豆款尚未發布或找不到，請返回首頁查看已發布豆單。</p>
-    <main id="bean-detail" class="max-w-6xl mx-auto px-4 sm:px-6 pb-24 flex-grow w-full hidden">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
-
-            <section class="fade-in is-visible lg:sticky lg:top-8">
-                <div class="paper-label rounded-2xl p-8 md:p-10 relative overflow-hidden">
-                    <div class="relative z-10 space-y-7">
-                        <div class="flex items-center justify-between pb-6 gap-4" style="border-bottom:1px solid rgba(196,154,108,.25)">
-                            <div class="w-12 h-12 shrink-0 opacity-75 mix-blend-multiply">
-                                <img src="./logo/7204.webp" alt="Logo" class="w-full h-full object-contain contrast-125 grayscale" onerror="this.src='./7204.webp';">
-                            </div>
-                            <div class="text-right flex-1">
-                                <h2 class="text-lg md:text-xl font-serif font-bold text-obsidian tracking-wider leading-snug" id="card-bean-name">載入中...</h2>
-                                <p class="text-gray-400 font-serif text-[10px] tracking-widest uppercase mt-1" id="card-bean-origin-roast">產區 · 焙度</p>
-                            </div>
-                        </div>
-
-                        <div class="space-y-1 text-xs tracking-wide text-gray-500 font-serif">
-                            <div class="attr-row"><span class="text-gray-400">產區 Origin</span><span class="font-bold text-obsidian text-sm" id="attr-origin">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">處理法 Process</span><span class="font-bold text-brass-gold text-sm" id="attr-process">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">品種 Variety</span><span class="font-bold text-obsidian text-sm" id="attr-variety">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">海拔 Altitude</span><span class="font-bold text-obsidian text-sm font-mono" id="attr-altitude">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">烘焙度 Roast</span><span class="font-bold text-obsidian text-sm" id="attr-roast">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">設備 Machine</span><span class="font-bold text-obsidian text-xs" id="attr-machine">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">失重率 Loss</span><span class="font-bold text-obsidian text-sm font-mono" id="attr-loss">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">發展比 DTR</span><span class="font-bold text-brass-gold text-sm font-mono" id="attr-dtr">-</span></div>
-                            <div class="attr-row"><span class="text-gray-400">烘焙日 Roasted</span><span class="font-bold text-obsidian text-sm font-mono" id="attr-date">-</span></div>
-                        </div>
-
-                        <div id="cupping-score-section" class="hidden">
-                            <div class="gold-divider mb-5"></div>
-                            <div class="flex items-center gap-5">
-                                <div class="score-ring shrink-0">
-                                    <svg width="100" height="100" viewBox="0 0 100 100">
-                                        <defs><linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" style="stop-color:#c49a6c"/><stop offset="100%" style="stop-color:#d4af37"/></linearGradient></defs>
-                                        <circle class="score-circle-bg" cx="50" cy="50" r="45"/>
-                                        <circle class="score-circle-fill" id="score-circle" cx="50" cy="50" r="45"/>
-                                    </svg>
-                                    <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span class="text-xl font-serif font-bold text-brass-gold leading-none" id="score-value">-</span>
-                                        <span id="score-label" class="text-[8px] text-gray-500 font-outfit tracking-widest uppercase mt-1">紀錄分數</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <p class="text-[9px] tracking-[0.3em] text-brass-gold/70 uppercase font-outfit mb-1">Cupping Score · 杯測分數</p>
-                                    <p id="score-description" class="text-sm text-gray-400 font-serif leading-relaxed">依既有資料提供的分數，不代表 SCA 認證或獨立品質保證。</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="legacy-flavor-profile" class="space-y-4 pt-1" style="border-top:1px solid rgba(196,154,108,.15)">
-                            <p class="text-[9px] tracking-[0.3em] text-brass-gold/70 uppercase font-outfit">Flavor Profile · 風味輪廓</p>
-                            <p id="sensory-basis" class="hidden text-xs text-brass-gold"></p>
-                            <div class="space-y-4">
-                                <div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-brass-gold font-bold border border-brass-gold/30 px-1.5 py-0.5 rounded text-[10px] tracking-widest uppercase shrink-0">Top · 初韻</span>
-                                        <span class="text-obsidian tracking-wide font-semibold text-right text-xs ml-3" id="flavor-top">-</span>
-                                    </div>
-                                    <div class="flavor-bar-track mt-2"><div class="flavor-bar-fill" id="flavor-bar-top" style="width:92%"></div></div>
-                                </div>
-                                <div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-brass-gold font-bold border border-brass-gold/30 px-1.5 py-0.5 rounded text-[10px] tracking-widest uppercase shrink-0">Mid · 中調</span>
-                                        <span class="text-obsidian tracking-wide font-semibold text-right text-xs ml-3" id="flavor-mid">-</span>
-                                    </div>
-                                    <div class="flavor-bar-track mt-2"><div class="flavor-bar-fill" id="flavor-bar-mid" style="width:83%"></div></div>
-                                </div>
-                                <div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-brass-gold font-bold border border-brass-gold/30 px-1.5 py-0.5 rounded text-[10px] tracking-widest uppercase shrink-0">Base · 尾韻</span>
-                                        <span class="text-obsidian tracking-wide font-semibold text-right text-xs ml-3" id="flavor-base">-</span>
-                                    </div>
-                                    <div class="flavor-bar-track mt-2"><div class="flavor-bar-fill" id="flavor-bar-base" style="width:76%"></div></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <div class="space-y-10">
-                <section id="solo-sensory-profile" class="hidden solo-sensory glass-panel" aria-labelledby="solo-sensory-title">
-                    <p class="section-eyebrow">SENSORY NOTES · 本批感官紀錄</p>
-                    <h3 id="solo-sensory-title">本批單人實測</h3>
-                    <dl>
-                        <div><dt>風味</dt><dd id="solo-flavor"></dd></div>
-                        <div><dt>口感</dt><dd id="solo-mouthfeel"></dd></div>
-                        <div><dt>餘韻</dt><dd id="solo-aftertaste"></dd></div>
-                    </dl>
-                    <p id="solo-dates" class="sensory-context"></p>
-                    <p class="sensory-context">本批單人品飲紀錄，不代表多人共識或 SCA 認證。</p>
-                </section>
-                <section class="fade-in is-visible space-y-6">
-                    <div class="flex items-center gap-4">
-                        <div class="h-px bg-gradient-to-r from-brass-gold/50 to-transparent flex-1"></div>
-                        <h3 class="text-lg md:text-xl text-brass-gold tracking-[0.2em] font-serif font-medium whitespace-nowrap">關於這款咖啡</h3>
-                        <div class="h-px bg-gradient-to-l from-brass-gold/50 to-transparent flex-1"></div>
-                    </div>
-                    <div class="space-y-5 text-sm md:text-base leading-loose tracking-[0.12em] text-gray-300 font-serif text-justify" id="story-content">
-                        <p>尚未提供這款咖啡的介紹。</p>
-                    </div>
-                    <blockquote class="border-l-2 border-brass-gold/40 pl-5 py-1">
-                        <p class="text-base md:text-lg text-brass-gold/90 font-serif font-light italic" id="story-quote">「華麗而不失靜謐，濃郁卻保有澄澈。這是一杯能讓靈魂隨之共鳴的液體藝術。」</p>
-                    </blockquote>
-                </section>
-
-                <div class="gold-divider fade-in is-visible"></div>
-
-                <section class="fade-in is-visible">
-                    <div class="glass-panel rounded-2xl p-7 md:p-9 relative overflow-hidden border border-brass-gold/15 hover-glow transition-all duration-500">
-                        <div class="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-brass-gold/20 via-brass-gold to-brass-gold/20 rounded-t-2xl"></div>
-                        <div class="absolute -right-16 -top-16 w-48 h-48 bg-brass-gold/4 rounded-full blur-3xl pointer-events-none"></div>
-                        <div class="relative z-10">
-                            <div class="flex items-center gap-4 mb-7 pb-5" style="border-bottom:1px solid rgba(255,255,255,.07)">
-                                <div class="w-10 h-10 bg-brass-gold/10 rounded-xl flex items-center justify-center shrink-0 border border-brass-gold/20">
-                                    <svg class="w-5 h-5 text-brass-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                                </div>
-                                <div>
-                                    <h3 class="text-lg font-serif font-bold text-white tracking-widest">職人手沖沖煮指南</h3>
-                                    <p class="text-brass-gold/70 font-serif text-[10px] mt-0.5 tracking-widest uppercase">Brewing reference · 依器材與口味調整</p>
-                                </div>
-                            </div>
-                            <div class="space-y-6">
-                                <div class="flex items-start gap-5">
-                                    <div class="shrink-0"><span class="bg-brass-gold text-obsidian text-[9px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-widest font-outfit block text-center">Temp</span></div>
-                                    <div class="flex-1">
-                                        <p class="text-2xl font-serif text-brass-gold leading-none mb-2" id="brew-temp">88°C - 90°C</p>
-                                        <p class="text-gray-400 leading-relaxed text-xs font-serif">以紀錄參數作為起點，再依水質、研磨與實際飲用感受調整。</p>
-                                    </div>
-                                </div>
-                                <div class="flex items-start gap-5" style="border-top:1px solid rgba(255,255,255,.05);padding-top:1.5rem">
-                                    <div class="shrink-0"><span class="bg-brass-gold text-obsidian text-[9px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-widest font-outfit block text-center">Method</span></div>
-                                    <div class="flex-1">
-                                        <p class="text-lg font-serif text-brass-gold tracking-widest mb-2" id="brew-method">中偏粗研磨 / V60 濾杯</p>
-                                        <p class="text-gray-400 leading-relaxed text-xs font-serif" id="brew-note">建議三段式注水，把焦點放在前中段的花香與果汁感，尾段盡速收水。</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="fade-in is-visible flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                    <a id="btn-view-ror" href="./roast_db.html" class="bg-brass-gold hover:bg-refined-gold text-obsidian px-7 py-3.5 rounded-xl text-xs font-serif font-bold tracking-[0.2em] uppercase transition-all duration-300 shadow-xl flex items-center justify-center gap-2 hover:shadow-[0_8px_30px_rgba(196,154,108,0.35)]">
-                        📈 查看本批次烘焙 ROR 曲線
-                    </a>
-                    <a id="btn-view-dashboard" href="#" class="hidden bg-gray-800 hover:bg-gray-700 text-brass-gold border border-brass-gold/30 hover:border-brass-gold px-7 py-3.5 rounded-xl text-xs font-serif font-bold tracking-[0.2em] uppercase transition-all duration-300 flex items-center justify-center gap-2">
-                        📊 查看舊版職人烘焙儀表板
-                    </a>
-                    <a href="./index.html" class="bg-charcoal hover:bg-white/10 text-gray-400 hover:text-white border border-white/10 hover:border-white/20 px-7 py-3.5 rounded-xl text-xs font-serif font-bold tracking-[0.2em] uppercase transition-all duration-300 flex items-center justify-center gap-2">
-                        ← 返回精品豆單
-                    </a>
-                </section>
-            </div>
-        </div>
-    </main>
-
-    <footer class="bg-[#07070a] py-12 text-center flex flex-col items-center justify-center border-t border-white/5 mt-auto">
-        <a href="./index.html" class="block hover:opacity-100 transition-opacity duration-300 z-30 mb-4" title="返回首頁">
-            <div class="w-10 h-10 rounded-full overflow-hidden bg-white/90 p-1 shadow-[0_0_20px_rgba(196,154,108,0.2)] hover:scale-105 transition-transform duration-500 mx-auto flex items-center justify-center mix-blend-multiply grayscale">
-                <img src="./logo/7204.webp" alt="金成淬 Logo" class="w-full h-full object-contain" onerror="this.src='./7204.webp';">
-            </div>
-        </a>
-        <p class="text-white font-serif font-bold tracking-[0.3em] mb-1 text-xs">金成淬 · 淬成金</p>
-        <p class="text-gray-600 text-[9px] tracking-[0.3em] mb-4 uppercase font-outfit">Alchemy of Refinement</p>
-        <p class="text-gray-700 text-[10px] tracking-widest font-sans uppercase">© 2026 金成淬咖啡工作室. ALL RIGHTS RESERVED.</p>
-    </footer>
-
+  <a href="./index.html#selection-portal">←　返回精品豆單</a>
+</header>
+<div class="banner"><div class="wrap">
+    <div class="eyebrow" id="header-bean-subtitle">MICRO LOT COFFEE</div>
+    <h1 id="header-bean-title">讀取豆款中…</h1>
+    <div id="card-bean-origin-roast"></div>
+    <div class="notes" id="tasting-notes"></div>
+    <div id="specimen" aria-hidden="true"></div>
+</div></div>
+<main class="wrap">
+<div id="publication-empty" class="hidden panel">找不到這筆公開紀錄。<a href="./index.html#selection-portal">返回精品豆單</a></div>
+<div id="bean-detail" class="hidden">
+  <div class="columns">
+    <div class="panel">
+      <small>TASTING NOTES</small><h2>風味筆記</h2>
+      <div id="legacy-flavor-profile"><p id="sensory-basis">風味參考</p>
+        <dl><dt>初韻</dt><dd id="flavor-top"></dd><dt>中調</dt><dd id="flavor-mid"></dd><dt>尾韻</dt><dd id="flavor-base"></dd></dl>
+      </div>
+      <div class="hidden" id="solo-sensory-profile">
+        <p id="solo-sensory-title"></p>
+        <dl><dt>風味</dt><dd id="solo-flavor"></dd><dt>口感</dt><dd id="solo-mouthfeel"></dd><dt>餘韻</dt><dd id="solo-aftertaste"></dd></dl>
+        <p id="solo-dates"></p>
+      </div>
+      <div id="cupping-score-section" class="hidden"><span id="score-label">杯測</span>　<strong id="score-value"></strong>　<span id="score-description">本批次提供的杯測分數。</span></div>
+    </div>
+    <div class="panel"><small>ORIGIN &amp; PROCESS</small><h2>生豆履歷</h2>
+      <dl><dt>產地</dt><dd id="attr-origin"></dd><dt>處理法</dt><dd id="attr-process"></dd>
+      <dt>品種</dt><dd id="attr-variety"></dd><dt>海拔</dt><dd id="attr-altitude"></dd></dl>
+    </div>
+  </div>
+  <div class="panel"><small>BREW GUIDE</small><h2>手沖指南</h2>
+    <dl><dt>建議水溫</dt><dd id="brew-temp"></dd><dt>沖煮方式</dt><dd id="brew-method"></dd></dl>
+    <p id="brew-note"></p><a href="./index.html#brewing">開啟手沖計算器　→</a>
+  </div>
+  <div id="story-panel" class="panel"><small>BEHIND THE BEAN</small><h2>豆款故事</h2>
+    <div id="story-content"></div><p id="story-quote"></p>
+  </div>
+  <div class="panel" id="history"><small>ROAST PROFILE</small><h2>烘焙履歷</h2>
+    <dl><dt>烘焙日期</dt><dd id="attr-date"></dd><dt>焙度</dt><dd id="attr-roast"></dd>
+    <dt>烘豆機</dt><dd id="attr-machine"></dd><dt>失重率</dt><dd id="attr-loss"></dd><dt>發展比例</dt><dd id="attr-dtr"></dd></dl>
+    <div id="public-curve">本批次尚無可顯示的公開曲線。</div>
+    <a id="btn-view-dashboard" class="hidden" rel="noopener noreferrer" target="_blank">查看批次資料　↗</a>
+  </div>
+</div>
+</main>
+<footer class="wrap"><a href="./index.html#selection-portal">←　返回精品豆單</a><a href="#top">回到頂端 ↑</a></footer>
     <script type="module">
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
         import { getFirestore, getDoc, doc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
         import { classicBeansDatabase } from './js/classic_beans.js';
-        
+
         const firebaseConfig = {apiKey:"AIza"+"SyC48oAqalT77SPpYVtCupYfV5hd6_ZrD2I",authDomain:"my-teaching-tools-01.firebaseapp.com",projectId:"my-teaching-tools-01",storageBucket:"my-teaching-tools-01.firebasestorage.app",messagingSenderId:"552535919921",appId:"1:552535919921:web:95b4c1288edbae9572b410"};
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        function renderCurve(rec) {
+            const panel = document.getElementById('public-curve');
+            let rows = rec.rorDatapoints ?? rec.rorDatapointsJson;
+            if (typeof rows === 'string') {
+                try { rows = JSON.parse(rows); } catch { return; }
+            }
+            if (!Array.isArray(rows)) return;
+            const number = value => typeof value === 'string' && value.trim() ? Number(value)
+                : typeof value === 'number' ? value : NaN;
+            const points = rows.map(row => {
+                const clock = /^(\d+):([0-5]\d)$/.exec(row?.timeStr);
+                const time = number(row?.timeS ?? (clock ? Number(clock[1]) * 60 + Number(clock[2]) : NaN));
+                return { time, beanTemp: number(row?.beanTemp), ror: number(row?.ror) };
+            }).filter(p => Number.isFinite(p.time) && p.time >= 0).sort((a, b) => a.time - b.time);
+            if (points.length < 2) return;
+            const start = points[0].time, end = points.at(-1).time;
+            if (start === end) return;
+            const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+            function plot(key, title, color) {
+                const series = points.filter(p => Number.isFinite(p[key]));
+                if (series.length < 2 || series[0].time === series.at(-1).time) return '';
+                const min = series.reduce((v, p) => Math.min(v, p[key]), Infinity);
+                const max = series.reduce((v, p) => Math.max(v, p[key]), -Infinity);
+                const segments = [];
+                let coords;
+                points.forEach(p => {
+                    if(!Number.isFinite(p[key])) { coords=null; return; }
+                    if(!coords) { coords=[]; segments.push(coords); }
+                    const x = 52 + 330 * (p.time - start) / (end - start);
+                    const y = min === max ? 60 : 108 - 96 * (p[key] - min) / (max - min);
+                    coords.push(x.toFixed(1) + ',' + y.toFixed(1));
+                });
+                return `<h3 style="color:${color}">${title}</h3>
+                    <svg viewBox="0 0 396 142" width="100%" role="img" aria-label="${title}，最低 ${min}，最高 ${max}" fill="currentColor" font-size="14">
+                        <path d="M52 12H382 M52 60H382 M52 108H382" stroke="currentColor" opacity=".2"/>
+                        <text x="45" y="17" text-anchor="end">${max.toFixed(1)}</text>
+                        <text x="45" y="113" text-anchor="end">${min.toFixed(1)}</text>
+                        ${segments.map(part=>part.length===1
+                            ? `<circle cx="${part[0].split(',')[0]}" cy="${part[0].split(',')[1]}" r="2" fill="${color}"/>`
+                            : `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${part.join(' ')}"/>`).join('')}
+                        <text x="52" y="132">${clock(start)}</text><text x="217" y="132" text-anchor="middle">時間（分:秒）</text>
+                        <text x="382" y="132" text-anchor="end">${clock(end)}</text>
+                    </svg>`;
+            }
+            const charts = plot('beanTemp', '豆溫（°C）', '#d4af76') + plot('ror', '升溫率 ROR（°C／分）', '#76cabc');
+            if (charts) panel.innerHTML = (rows.some(row=>row?.estimated) ? '<p>曲線含照片估讀值，僅供參考。</p>' : '') + charts;
+        }
+
         const fallbackDatabase = [
             ...classicBeansDatabase,
             {id:"roast_chopin_0629",beanName:"哥斯大黎加 音樂家系列 蕭邦",origin:"哥斯大黎加 塔拉珠",machine:"盧貝斯1kg全熱風",roastDate:"2026-06-29",roastLevel:"中淺焙",lossRatio:"11.6%",dtrRatio:"4.2%",flavorTop:"狂野玫瑰、香瓜幽香",flavorMid:"熟甜香瓜、紅酒交響",flavorBase:"絲滑奶油、楓糖甘甜",storyCopy:"來自哥斯大黎加塔拉珠高海拔雲霧產區，這款古典音樂家系列的「蕭邦」，採用極致精細的雙重厭氧蜜處理法。",brewTemp:"89°C - 91°C",brewMethod:"中偏粗研磨 / V60 濾杯 / 四六法",brewGuideNote:"建議以 89°C 溫和萃取，前段發揮玫瑰與香瓜香氣，中段帶出奶油與楓糖甘醇。"}
@@ -258,9 +139,6 @@ body{background-color:#0c0c0e;background-image:radial-gradient(circle at 50% 0%,
             }
             document.getElementById('bean-detail').classList.remove('hidden');
             renderBeanDetail(record);
-            const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('is-visible');e.target.querySelectorAll('.flavor-bar-fill').forEach(b=>setTimeout(()=>b.classList.add('animate'),200))}}),{threshold:.1});
-            document.querySelectorAll('.fade-in').forEach(el=>obs.observe(el));
-            setTimeout(()=>document.querySelectorAll('.flavor-bar-fill').forEach(b=>b.classList.add('animate')),400);
         });
         function renderBeanDetail(rec){
             rec = {...rec};
@@ -279,19 +157,14 @@ body{background-color:#0c0c0e;background-image:radial-gradient(circle at 50% 0%,
             }
             const managed = Number.isInteger(rec.publicationRevision) && rec.publicationRevision >= 1;
             const bName=rec.beanName||'';
+            if (!rec.brewGuideNote || rec.brewGuideNote === '未提供') document.getElementById('brew-note').hidden = true;
             document.title=`${bName} · 金成淬精品咖啡 | 職人烘焙履歷`;
-            const md=document.querySelector('meta[name="description"]');
-            if(md&&rec.flavorTop)md.content=`${bName}｜${rec.flavorTop}、${rec.flavorMid}、${rec.flavorBase}。金成淬精品咖啡。`;
-            if (!managed) {
-            if(rec.roastDate==="2026-07-22"||rec.machine==="Tank-200")rec.machine="盧貝斯1kg全熱風";
-            const hasFreshAI=Boolean(rec.aiAnalyzedAt||rec.aiAnalysisVersion);
-            const isGenericStory=!rec.storyCopy||(!hasFreshAI&&rec.storyCopy.includes("微批次精品豆"));
-            const isGenericFlavor=!rec.flavorTop||(!hasFreshAI&&rec.flavorTop.includes("高雅花香"));
-            if(bName.includes("蕭邦")||bName.includes("Chopin")){rec.process=rec.process||"雙重厭氧蜜處理";rec.altitude=rec.altitude||"1850m";rec.variety=rec.variety||"卡杜拉 / 卡杜艾";if(isGenericFlavor){rec.flavorTop="狂野玫瑰、香瓜幽香";rec.flavorMid="熟甜香瓜、紅酒交響";rec.flavorBase="絲滑奶油、楓糖甘甜";}if(isGenericStory){rec.storyCopy="來自哥斯大黎加塔拉珠高海拔雲霧產區，這款古典音樂家系列的「蕭邦」，採用極致精細的雙重厭氧蜜處理法。咖啡果實濃縮了馥郁玫瑰花香、清甜香瓜與滑順奶油的迷人韻味，經由金成淬熱風烘焙精密控溫，將其如古典樂曲般的華麗層次與醇厚酒香完美淬煉。";}rec.brewTemp=rec.brewTemp||"89°C - 91°C";rec.brewMethod=rec.brewMethod||"中偏粗研磨 / V60 濾杯 / 四六法注水";rec.brewGuideNote=rec.brewGuideNote||"建議以 89°C 溫和萃取，前段發揮玫瑰與香瓜香氣，中段帶出奶油與楓糖甘醇。";}
-            else if(bName.includes("莫札特")||bName.includes("Mozart")){rec.machine=rec.machine||"盧貝斯1kg全熱風";rec.process=rec.process||"葡萄乾蜜處理";rec.altitude=rec.altitude||"1950m";rec.variety=rec.variety||"卡杜拉 (Caturra)";if(isGenericFlavor){rec.flavorTop="清雅白玫瑰、青蘋果清香";rec.flavorMid="柑橘汁感、蜂蜜層次甜韻";rec.flavorBase="榛果回甘、薄荷葉晨露清涼";}if(isGenericStory){rec.storyCopy="在哥斯大黎加 1950 公尺的雲霧縈繞中，卡杜拉品種的果實緩慢熟透。葡萄乾蜜處理讓果肉的甜感深深滲入生豆，成就了這款莫札特獨特而細膩的靈魂。\n我們以精準的淺焙工藝，賦予這支豆子最明亮的展現。尾韻則是迷人的榛果回甘與薄荷葉般的晨露清涼。";}rec.brewTemp=rec.brewTemp||"88°C - 91°C";rec.brewMethod=rec.brewMethod||"中偏粗研磨 / V60 濾杯";rec.brewGuideNote=rec.brewGuideNote||"建議以此溫段萃取，能完美釋放白玫瑰花香與青蘋果的清脆酸質，3 分鐘內完成萃取保留細膩尾韻。";}
-            else if(bName.includes("瑪格麗特")||bName.includes("草莓")){rec.process=rec.process||"草莓厭氧蜜處理";rec.altitude=rec.altitude||"1750m";rec.variety=rec.variety||"Castillo / Pink Bourbon";if(isGenericFlavor){rec.flavorTop="百合幽香、鮮摘草莓與草莓軟糖";rec.flavorMid="濃郁草莓水蜜桃汁、蜜糖交響";rec.flavorBase="紅糖甜感、細緻可可尾韻悠長";}}
-            else{rec.process=rec.process||"精選微批次處理";rec.altitude=rec.altitude||"1700m - 2000m";rec.variety=rec.variety||"阿拉比卡原生種";}
-            }
+            const fields = soloPanel.classList.contains('hidden')
+                ? [rec.flavorTop,rec.flavorMid,rec.flavorBase] : [sensory.flavor,sensory.mouthfeel,sensory.aftertaste];
+            const view = window.CoffeeMenu?.describe({name:bName,origin:rec.origin,flavors:fields});
+            document.getElementById('specimen').className = 'art '+(view?.art || 'seal');
+            document.getElementById('tasting-notes').textContent = view?.notes || '';
+            document.querySelector('meta[name="description"]').content = [bName,...fields,'金成淬精品咖啡'].filter(Boolean).join('・');
             if (managed) {
                 // 發布快照是內容依據，不以豆名或通用文案補寫。
                 for (const key of ['flavorTop','flavorMid','flavorBase','storyCopy','brewTemp','brewMethod','brewGuideNote']) {
@@ -306,10 +179,8 @@ body{background-color:#0c0c0e;background-image:radial-gradient(circle at 50% 0%,
                 badge.classList.toggle('hidden', !basis);
             }
             document.title=`${rec.beanName} | 金成淬職人精選`;
-            document.getElementById("breadcrumb-name").textContent=rec.beanName;
             document.getElementById("header-bean-title").innerText=rec.beanName;
-            document.getElementById("header-bean-subtitle").innerText=`${(rec.origin||'').split(' ')[0]||'CRAFT'} · ROAST PROFILE`;
-            document.getElementById("card-bean-name").innerText=rec.beanName;
+            document.getElementById("header-bean-subtitle").innerText=`${view?.region || 'MICRO LOT'} · ROAST PROFILE`;
             document.getElementById("card-bean-origin-roast").innerText=`${rec.origin||'精品產區'} · ${rec.roastLevel||'職人焙度'}`;
             document.getElementById("attr-origin").innerText=rec.origin||"-";
             document.getElementById("attr-process").innerText=rec.process||"-";
@@ -321,26 +192,26 @@ body{background-color:#0c0c0e;background-image:radial-gradient(circle at 50% 0%,
             document.getElementById("attr-dtr").innerText=rec.dtrRatio||"-";
             document.getElementById("attr-date").innerText=rec.roastDate||"-";
             const score=parseFloat(rec.cuppingScore);
-            if(score&&score>0){document.getElementById("cupping-score-section").classList.remove("hidden");document.getElementById("score-value").innerText=score.toFixed(1);const pct=Math.min(Math.max((score-70)/30,0),1);setTimeout(()=>{document.getElementById("score-circle").style.strokeDashoffset=283*(1-pct)},500);}
-            document.getElementById("flavor-top").innerText=rec.flavorTop||"高雅花香、初摘果香";
-            document.getElementById("flavor-mid").innerText=rec.flavorMid||"多汁果蜜、明亮酸甜";
-            document.getElementById("flavor-base").innerText=rec.flavorBase||"清雅白花、甘甜悠長";
+            if(score&&score>0){document.getElementById("cupping-score-section").classList.remove("hidden");document.getElementById("score-value").innerText=score.toFixed(1);}
+            document.getElementById("flavor-top").innerText=rec.flavorTop||"未提供";
+            document.getElementById("flavor-mid").innerText=rec.flavorMid||"未提供";
+            document.getElementById("flavor-base").innerText=rec.flavorBase||"未提供";
+            if (!rec.storyCopy || rec.storyCopy === '未提供') document.getElementById('story-panel').hidden = true;
+            if(!rec.storyCopy) document.getElementById('story-content').innerText='未提供';
             if(rec.storyCopy){const paras=rec.storyCopy.split('\n').filter(p=>p.trim());if(paras.length){const mains=paras.length>1?paras.slice(0,-1):paras;const quote=paras.length>1?paras[paras.length-1]:null;document.getElementById("story-content").innerHTML=mains.map(p=>`<p>${escHtml(p)}</p>`).join('');if(quote)document.getElementById("story-quote").innerText=`「${quote}」`;}}
-            document.getElementById("brew-temp").innerText=rec.brewTemp||"88°C - 90°C";
-            document.getElementById("brew-method").innerText=rec.brewMethod||"中偏粗研磨 / V60 濾杯";
-            document.getElementById("brew-note").innerText=rec.brewGuideNote||"建議前中段控水萃取花果香氣，尾段快速收水維持甘甜質感。";
-            
-            const btnRor = document.getElementById("btn-view-ror");
+            document.getElementById("brew-temp").innerText=rec.brewTemp||"未提供";
+            document.getElementById("brew-method").innerText=rec.brewMethod||"未提供";
+            document.getElementById("brew-note").innerText=rec.brewGuideNote||"未提供";
+
+            renderCurve(rec);
             const btnDash = document.getElementById("btn-view-dashboard");
-            
-            if(rec.dashboardUrl) {
-                btnRor.classList.add("hidden");
-                btnDash.classList.remove("hidden");
-                btnDash.href = SafeDOM.safeURL(rec.dashboardUrl, window.location.href) || '#';
-            } else {
-                btnRor.classList.remove("hidden");
-                btnDash.classList.add("hidden");
-                btnRor.href = `./roast_db.html?id=${encodeURIComponent(rec.id)}`;
+            if (rec.dashboardUrl) {
+                const url = SafeDOM.safeURL(rec.dashboardUrl, window.location.href);
+                btnDash.href = '#';
+                if (url && !/\/(?:roast_db|roast_live|cupping|label)(?:\.html)?\/?$/i.test(new URL(url).pathname)) {
+                    btnDash.href = url;
+                    btnDash.classList.remove('hidden');
+                }
             }
 
         }

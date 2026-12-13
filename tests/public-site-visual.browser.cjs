@@ -69,6 +69,24 @@ const server = http.createServer(async (req, res) => {
                     await page.locator('.admin-tools summary').click();
                     assert.equal(await page.locator('.admin-tools a[href="./label.html"]').isVisible(),true);
                     await page.locator('.admin-tools summary').click();
+                    await page.click('#find');
+                    await page.fill('#q','測試口感');
+                    await page.click('#filter');
+                    await page.selectOption('#origin','測試產區');
+                    await page.selectOption('#roast','淺焙');
+                    await page.click('[data-flavor="莓果"]');
+                    assert.ok(await page.isVisible('#no-results'));
+                    await page.click('[data-flavor=""]');
+                    assert.equal(await page.inputValue('#roast'),'淺焙');
+                    assert.equal(await page.inputValue('#origin'),'測試產區');
+                    assert.equal(await page.locator('.glass-card').count(),1);
+                    await page.click('#extra .clear');
+                    assert.equal(await page.inputValue('#q'),'');
+                    await page.click('#filter');
+                    await page.click('#brewing summary');
+                    await page.fill('#powder-input','20');
+                    assert.equal(await page.innerText('#total-water-display'),'300 g');
+                    await page.click('#brewing summary');
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), `${file} overflow at ${width}`);
                 // Screenshots are generated output only; all displayed batch data is fake.
