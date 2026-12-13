@@ -437,18 +437,23 @@ function _stableCacheValue(value) {
 
 /** 統一新舊格式的 ROR 觀測點，讓 AI 一律取得數值化的完整曲線。 */
 function _toNumericOrEmpty(value) {
-    if (value === '' || value === null || value === undefined) return '';
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return '';
     const number = Number(value);
     return Number.isFinite(number) ? number : '';
 }
 
-function _normalizeRorPoints(points = []) {
+function _isPhotoPoint(point) {
+    return point?.estimated === true || point?.rorBasis === 'photo-estimate';
+}
+
+function _normalizeRorPoints(points = [], keepMissing = false) {
     if (!Array.isArray(points)) return [];
     return points.map(point => {
         const isArray = Array.isArray(point);
         const timeCandidate = isArray ? point[0] : (point?.time ?? point?.timeStr ?? '');
-        const time = !isArray && !timeCandidate && point?.timeS !== undefined && Number.isFinite(Number(point.timeS))
-            ? `${Math.floor(Number(point.timeS) / 60)}:${Number(point.timeS) % 60 < 10 ? '0' : ''}${Number(point.timeS) % 60}`
+        const seconds = _toNumericOrEmpty(point?.timeS);
+        const time = !isArray && !timeCandidate && seconds !== ''
+            ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
             : timeCandidate;
         const bt = isArray ? point[1] : (point?.bt ?? point?.beanTemp ?? point?.temp ?? '');
         const ror = isArray ? point[2] : (point?.ror ?? '');
@@ -456,8 +461,9 @@ function _normalizeRorPoints(points = []) {
             time: String(time ?? '').trim(),
             bt: _toNumericOrEmpty(bt),
             ror: _toNumericOrEmpty(ror),
+            estimated: _isPhotoPoint(point),
         };
-    }).filter(point => point.time && point.bt !== '');
+    }).filter(point => keepMissing || (point.time && (point.bt !== '' || point.ror !== '' || point.estimated)));
 }
 
 /** 全程等距摘要，保留首尾及 ROR 極值；明示抽樣，避免把前 30 點誤稱完整曲線。 */
@@ -488,14 +494,16 @@ function _formatRorSummary(points = [], limit = 30) {
         selected = [...indices].sort((a, b) => a - b).map(index => normalized[index]);
     }
     const description = selected.map(point =>
-        `${point.time}: BT=${point.bt}°C, ROR=${point.ror === '' ? '未計算' : `${point.ror}°C/min`}`
+        `${point.time}: BT=${point.bt === '' ? '缺值' : point.bt+'°C'}, ROR=${point.ror === '' ? '未計算' : `${point.ror}°C/min`}`
     ).join('；');
-    return `[${selected.length === normalized.length ? '全部觀測點' : '全程抽樣，非完整曲線'} ${selected.length}/${normalized.length} 點] ${description}`;
+    const warning = normalized.some(p => p.estimated) ? '照片估讀，缺值不可補零，不據此判定瑕疵、下豆瞬間 ROR 或實際風味。' : '';
+    return `${warning}[${selected.length === normalized.length ? '全部觀測點' : '全程抽樣，非完整曲線'} ${selected.length}/${normalized.length} 點] ${description}`;
 }
 
 /** 從曲線提取可解釋的特徵，供提示詞與 API 失敗時的批次化備援文案使用。 */
 function _getRoastCurveMetrics(points = []) {
     const normalized = _normalizeRorPoints(points);
+    if (normalized.some(p => p.estimated)) return {hasData:false, estimated:true, trend:'照片估讀，待核對原始數據'};
     const numeric = normalized.filter(point => point.ror !== '');
     if (numeric.length < 2) {
         return { hasData: false, count: numeric.length, trend: '觀測點不足' };
@@ -624,8 +632,52 @@ function _buildFlavorFallback(beanData) {
     };
 }
 
+function _roastTimeSeconds(time) {
+    const match = /^(\d+):([0-5]\d)$/.exec(String(time ?? '').trim());
+    if (!match) return null;
+    const seconds = Number(match[1]) * 60 + Number(match[2]);
+    return Number.isSafeInteger(seconds) ? seconds : null;
+}
+
+function _describePhotoRor(points, { fcTime, dropTime, dtr, lossRatio }) {
+    let valid = 0, lastSeconds = null, lastTime = '';
+    for (const point of points) {
+        const seconds = _roastTimeSeconds(point.time);
+        if (seconds === null || point.ror === '') continue;
+        valid++;
+        if (lastSeconds === null || seconds > lastSeconds) {
+            lastSeconds = seconds;
+            lastTime = point.time;
+        }
+    }
+    const missing = points.length - valid;
+    const fc = _roastTimeSeconds(fcTime);
+    const drop = _roastTimeSeconds(dropTime);
+    const development = fc !== null && drop !== null && drop >= fc
+        ? `發展時間 ${drop - fc} 秒` : '發展時間無法計算';
+    const suggestion = ['比對原機曲線、照片刻度與風火事件', '核對一爆與下豆時間'];
+    if (missing) suggestion.push('逐點核對缺少的時間或 ROR，缺值不補零');
+    if (lastSeconds !== null && drop !== null && lastSeconds !== drop) {
+        suggestion.push('最末有效點與下豆時間不同，請核對末段紀錄');
+    }
+    const ratio = (label, value) => {
+        const number = _toNumericOrEmpty(String(value ?? '').trim().replace(/%$/, ''));
+        return number === '' ? `${label} 未提供` : `${label} ${number.toFixed(1)}%`;
+    };
+    return {
+        overallScore: '資料不足', badge: '照片估讀',
+        rorTrend: `照片估讀 ROR 有效 ${valid} 點，缺值 ${missing} 點，最末有效時間：${lastTime || '無'}。`,
+        dtrEval: `${development}，${ratio('DTR', dtr)}`,
+        lossEval: ratio('失重率', lossRatio),
+        suggestion
+    };
+}
+
 function _buildRorDiagnosisFallback(roastData) {
     const { rorPoints = [], dtr = '', lossRatio = '' } = roastData;
+    if (Array.isArray(rorPoints) && rorPoints.some(_isPhotoPoint)) {
+        return _describePhotoRor(_normalizeRorPoints(rorPoints, true), roastData);
+    }
     const metrics = _getRoastCurveMetrics(rorPoints);
     const dtrNum = parseFloat(dtr);
     const lossNum = parseFloat(lossRatio);
@@ -894,6 +946,7 @@ async function generateRORDiagnosis(roastData) {
             roastDate = "", origin = "", process = "", machine = "",
             variety = "", fcTime = "", dropTime = "" } = roastData;
 
+    if (Array.isArray(rorPoints) && rorPoints.some(_isPhotoPoint)) return _buildRorDiagnosisFallback(roastData);
     const normalizedRorPoints = _normalizeRorPoints(rorPoints);
     const rorSummary = _formatRorSummary(normalizedRorPoints);
     const curveMetrics = _getRoastCurveMetrics(normalizedRorPoints);

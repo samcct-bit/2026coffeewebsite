@@ -60,13 +60,33 @@ export function formProblems(form, roastDate, locking = false) {
     }
     return [...new Set(problems)];
 }
+function splitTerms(value) {
+    if (typeof value !== 'string') return [];
+    return value.split(/[、,，;；\n]/).map(text => text.normalize('NFC').replace(/\s+/g, ''))
+        .filter(text => text && !['無', '未辨識', '不確定', '待確認', '無法辨識'].includes(text));
+}
 export function repeatableTerms(session, category) {
     const counts = new Map();
     for (const cup of session.form.cups) {
-        const seen = new Set(cup.rounds.flatMap(round => String(round[category] || '').split(/[、,，;；\n]/).map(text => text.normalize('NFC').replace(/\s+/g, '')).filter(text => text && !['無', '未辨識', '不確定', '待確認', '無法辨識'].includes(text))));
+        const seen = new Set(cup.rounds.flatMap(round => splitTerms(round[category])));
         for (const term of seen) counts.set(term, (counts.get(term) || 0) + 1);
     }
     return [...counts].filter(([, count]) => count >= 2).map(([term]) => term);
+}
+export function compareReference(session) {
+    if (session?.status !== 'locked') return null;
+    // 快照只有三段文字，沒有記錄來源或感官分類。
+    const original = ['flavorTop', 'flavorMid', 'flavorBase'].map(key => {
+        const value = session.referenceSnapshot?.[key];
+        return typeof value === 'string' ? value.trim() : '';
+    });
+    const reference = new Set(original.flatMap(splitTerms));
+    const observed = Object.fromEntries(CATEGORIES.map(key => [key, repeatableTerms(session, key)]));
+    const repeated = new Set(Object.values(observed).flat());
+    return { original, observed,
+        shared: [...reference].filter(term => repeated.has(term)),
+        referenceOnly: [...reference].filter(term => !repeated.has(term)),
+        observedOnly: [...repeated].filter(term => !reference.has(term)) };
 }
 export function profileCandidates(sessions) {
     return Object.fromEntries(CATEGORIES.map(category => [category, sessions.length ? repeatableTerms(sessions[0], category)

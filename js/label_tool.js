@@ -45,7 +45,30 @@ function qrSvg(qr, geometry) {
 function fitted(tag, text, className) {
     const node = el(tag, text, className); node.dataset.fit = 'true'; return node;
 }
+function flavorBasis() {
+    if (record.sensoryProfile?.method === 'solo') {
+        return record.sensoryProfile.status === 'repeated' ? '風味依據：單人複測' : '風味依據：本批單人實測';
+    }
+    return record.publicationReview?.sensoryBasis === 'cupped' ? '風味依據：本批杯測確認' : '風味參考・待杯測';
+}
+function renderReview() {
+    const root = $('output-review');
+    root.replaceChildren();
+    if (!record) return;
+    const defaults = labelDefaults(record);
+    const link = el('a', beanUrl(record.id));
+    link.href = beanUrl(record.id); link.target = '_blank'; link.rel = 'noopener noreferrer';
+    const target = el('p', 'QR 目標（此批最新公開頁）');
+    target.append(el('br'), link);
+    root.append(el('strong', '標籤豆名｜' + (values.title.trim() || '未填')),
+        el('p', '公開豆款｜' + (defaults.title || '未提供') + ' · 烘焙日 ' + (record.roastDate || '未提供')),
+        target, el('strong', flavorBasis()));
+    if (['flavorTop', 'flavorMid', 'flavorBase'].some(key => values[key] !== defaults[key])) {
+        root.append(el('p', '風味文字已修改。上方依據只適用於公開原文，請逐項核對修改內容。', 'warning'));
+    }
+}
 function render() {
+    renderReview();
     const preview = $('preview'); preview.replaceChildren(); $('qr-status').textContent = '';
     if (!record) { preview.append(el('p', '請先登入並選擇已發布批次。', 'hint')); validate(); return; }
     const label = el('article', undefined, 'label'); label.setAttribute('aria-label', '80 × 50 mm 標籤');
@@ -71,12 +94,12 @@ function render() {
     } catch { side.dataset.valid = 'false'; $('qr-status').textContent = 'QR 產生失敗，不能列印。'; }
     body.append(copy, side);
     const foot = el('footer', undefined, 'label-foot'); const left = el('div');
-    left.append(fitted('div', values.roastLevel + '｜烘焙 ' + record.roastDate.replaceAll('-', '.'), 'label-date'));
+    left.append(fitted('div', values.roastLevel + '｜烘焙 ' + (String(record.roastDate || '').replaceAll('-', '.') || '未提供'), 'label-date'));
     const right = el('div');
     right.append(fitted('div', '批次尾碼 ' + record.id.slice(-8) + ' · v' + (record.publicationRevision || 0), 'label-batch'));
-    right.append(fitted('div', record.sensoryProfile?.method === 'solo' ? (record.sensoryProfile.status === 'repeated' ? '風味依據：單人複測' : '風味依據：本批單人實測') : record.publicationReview?.sensoryBasis === 'cupped' ? '風味依據：本批杯測確認' : '風味參考・待杯測', 'label-basis'));
+    right.append(fitted('div', flavorBasis(), 'label-basis'));
     foot.append(left, right); label.append(head, body, foot); preview.append(label);
-    $('edit-warning').hidden = !LABEL_FIELDS.some(key => values[key] !== labelDefaults(record)[key]);
+    $('edit-warning').hidden = !hasEdits();
     $('public-link').hidden = false; $('public-link').href = beanUrl(record.id);
     requestAnimationFrame(validate);
 }
@@ -116,6 +139,14 @@ function fillFields() {
         if (key.startsWith('flavor')) input.previousElementSibling.querySelector('span').textContent = Array.from(input.value).length + '/13';
     }
 }
+function hasEdits() {
+    if (!record) return false;
+    const defaults = labelDefaults(record);
+    return LABEL_FIELDS.some(key => values[key] !== defaults[key]);
+}
+function confirmDiscard() {
+    return !hasEdits() || window.confirm('目前標籤有尚未保留的修改，繼續會捨棄這些內容。確定繼續？');
+}
 async function select(id) {
     invalidate(); record = null; sourceHash = ''; $('public-link').hidden = true; $('edit-warning').hidden = true;
     const version = generation, selected = records.find(item => item.id === id);
@@ -129,13 +160,15 @@ async function select(id) {
 function filterOptions(selectedId = $('batch-select').value) {
     const term = $('batch-search').value.trim().toLocaleLowerCase();
     const items = records.filter(item => (item.beanName + ' ' + item.id).toLocaleLowerCase().includes(term));
+    const pinned = records.find(item => item.id === selectedId && !items.includes(item));
+    if (pinned) items.unshift(pinned);
     $('batch-select').replaceChildren();
     const blank = el('option', '請選擇已發布批次'); blank.value = ''; $('batch-select').append(blank);
-    for (const item of items) { const option = el('option', `${item.roastDate || '無日期'}｜${item.beanName}｜${item.id}`); option.value = item.id; $('batch-select').append(option); }
+    for (const item of items) { const option = el('option', `${item === pinned ? '目前編輯中（不符搜尋）｜' : ''}${item.roastDate || '無日期'}｜${item.beanName}｜${item.id}`); option.value = item.id; $('batch-select').append(option); }
     $('batch-select').value = items.some(item => item.id === selectedId) ? selectedId : '';
-    if ($('batch-select').value !== record?.id) select($('batch-select').value);
 }
 async function reload() {
+    if (!confirmDiscard()) return;
     const version = ++loadVersion, selectedId = record?.id || new URL(location.href).searchParams.get('id') || '';
     invalidate(); records = []; await select(''); $('source-status').textContent = '正在讀取公開資料…';
     try {
@@ -192,7 +225,13 @@ $('download-png').addEventListener('click', () => action(async current => {
     if (version !== generation || !validate() || !authorized()) throw new Error('設定或登入狀態已變更，PNG 未下載，請重新確認');
     downloadBlob(blob, `label-${current.id}-v${current.publicationRevision || 0}-${dpi}dpi.png`);
 }));
-$('batch-select').addEventListener('change', () => select($('batch-select').value));
+$('batch-select').addEventListener('change', event => {
+    const previous = record?.id || '';
+    if (event.target.value === previous && record) return;
+    if (!confirmDiscard()) { event.target.value = previous; return; }
+    filterOptions(event.target.value);
+    select(event.target.value);
+});
 $('batch-search').addEventListener('input', () => filterOptions());
 $('reload').addEventListener('click', reload);
 $('reset').addEventListener('click', () => { if (record) { invalidate(); values = labelDefaults(record); fillFields(); render(); } });

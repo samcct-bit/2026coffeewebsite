@@ -17,6 +17,7 @@ class Element {
     set innerHTML(html) { this.html = html; this.children = []; }
     get innerHTML() { return this.html || ''; }
     appendChild(child) { this.children.push(child); }
+    replaceChildren(...children) { this.children = children; this.html = ''; }
     addEventListener(type, callback) { this.listeners[type] = callback; }
     querySelector(selector) { return this.nodes[selector] ||= new Element(); }
     querySelectorAll() {

@@ -136,20 +136,12 @@
             }
         }
         document.addEventListener('DOMContentLoaded', () => window.GansingKimAI.restoreAdminAccess(() => {
-            setupAutoAITrigger();
+            setupResearchReset();
             window.loadPrivateRoastAfterLogin?.();
         }));
 
         // ══════════════════════════════════════════════
-        // 方案 B：自動觸發 AI 風味生成（Debounce 4 秒，避免輸入未完成就付費搜尋）
-        // 條件：豆名 + 產區 + 處理法均已填寫，且 4 秒內無新輸入
-        // ══════════════════════════════════════════════
-        let _autoAITimer = null;
-        let _autoAIFired = false;  // 本批次已自動觸發過，避免重複呼叫
-
-        function setupAutoAITrigger() {
-            if (setupAutoAITrigger.initialized) return;
-            setupAutoAITrigger.initialized = true;
+        function setupResearchReset() {
             const triggerFields = [
                 'form-bean', 'form-origin', 'form-process', 'form-roast', 'form-altitude',
                 'form-variety', 'form-crop-year', 'form-source-url', 'form-supplier-notes'
@@ -164,44 +156,7 @@
         }
 
         function onTriggerFieldChange() {
-            // 每次輸入重置計時器
-            clearTimeout(_autoAITimer);
-            _autoAIFired = false;
-
-            const beanVal   = (document.getElementById('form-bean')?.value   || '').trim();
-            const originVal = (document.getElementById('form-origin')?.value || '').trim();
-            const processVal = (document.getElementById('form-process')?.value || '').trim();
-            if (typeof window.resetFlavorResearch === 'function') window.resetFlavorResearch();
-
-            // 精準搜尋至少需要豆名、產區與處理法。
-            if (!beanVal || !originVal || !processVal) return;
-            // 人工或既有批次風味不得被自動觸發的 AI 覆蓋。
-            if (['form-flavor-top', 'form-flavor-mid', 'form-flavor-base'].some(id => document.getElementById(id)?.value.trim())) return;
-
-            // 顯示「AI 即將自動生成」提示
-            showAutoAIHint(true);
-
-            _autoAITimer = setTimeout(async function() {
-                if (_autoAIFired) return;
-                _autoAIFired = true;
-                showAutoAIHint(false);
-                // 呼叫 AI 生成（與手動按鈕共用同一函式）
-                if (typeof autoGenerateGemSensory === 'function') {
-                    await autoGenerateGemSensory();
-                }
-            }, 4000);
-        }
-
-        function showAutoAIHint(show) {
-            let hint = document.getElementById('auto-ai-hint');
-            if (!hint) {
-                hint = document.createElement('div');
-                hint.id = 'auto-ai-hint';
-                hint.className = 'fixed bottom-6 right-6 bg-[#c49a6c] text-white text-xs font-serif font-bold px-4 py-2.5 rounded-xl shadow-lg z-50 flex items-center gap-2 transition-all duration-300';
-                hint.innerHTML = '<span class="animate-pulse">⚡</span> AI 將於 4 秒後校正生豆來源並生成風味...';
-                document.body.appendChild(hint);
-            }
-            hint.style.display = show ? 'flex' : 'none';
+            window.resetFlavorResearch?.();
         }
     </script>
 
@@ -233,6 +188,7 @@
     <!-- 2. 主版面 -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
+        <div class="lg:col-span-12" id="quick"></div>
         <!-- 左欄：輸入表單與網格 (col-6) -->
         <section class="lg:col-span-6 flex flex-col gap-6">
             <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-xl relative" id="form-container">
@@ -396,7 +352,9 @@
                         <button type="button" onclick="addGridRow('', '', '')" class="w-full bg-[#f5f2eb] hover:bg-brass-gold/10 text-[#5c544c] hover:text-[#8d6e4f] border border-[#c49a6c]/30 border-dashed py-3 rounded-xl text-sm font-serif font-bold tracking-widest transition-all">
                             ➕ 新增烘焙觀測點 (BT/ROR)
                         </button>
-                        <!-- AI 烘焙曲線診斷按鈕 -->
+                        <details id="event-editor" hidden><summary>核對風火事件（與曲線分開保存）</summary>
+                            <div id="event-fields"></div>
+                        </details>
                         <button type="button" id="ai-ror-btn" onclick="triggerRORDiagnosis()" class="w-full bg-[#2b2621]/5 hover:bg-[#c49a6c]/15 text-[#5c544c] hover:text-[#8d6e4f] border border-[#c49a6c]/20 border-dashed py-2.5 rounded-xl text-xs font-serif font-bold tracking-widest transition-all flex items-center justify-center gap-1.5">
                             🤖 AI 分析本批次 ROR 曲線
                         </button>
@@ -509,6 +467,10 @@
     <!-- Firebase SDK & 核心邏輯 -->
     <script type="module">
         import { publicationStore } from './js/publication_store.js';
+        import { taipeiDay, pointView, readGrid, editEvents } from './js/roast_grid.js';
+        import { mountQuick } from './js/quick.js';
+        let readEvents = () => [];
+        import { attachPhoto } from './js/photo_curve.js';
 
         // Firebase 與管理員驗證統一由 publication_store 共用設定初始化。
 
@@ -559,10 +521,11 @@
 
             if (editId) {
                 editingRecordId = editId;
-                await loadRecordForEdit(editId);
+                // 等待管理員驗證回呼後再讀取私有紀錄，避免重複載入。
+                if (adminReady && !loadingEdit && !loadedPrivateRecord) startEdit();
             } else {
                 // 設定日期預設為今日
-                document.getElementById('form-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('form-date').value = taipeiDay();
                 // 初始化空白觀測點
                 initializeEmptyGrid();
 
@@ -667,7 +630,7 @@
                 const data = await publicationStore.read(editId);
                 if (data) {
                     editingWorkspace = { ...data._workspace };
-                    loadedPrivateRecord = data;
+                    loadedPrivateRecord = null;
                     
                     const titleEl = document.querySelector("#form-container h3");
                     if (titleEl) {
@@ -681,7 +644,7 @@
                     document.getElementById("form-bean").value = data.beanName || "";
                     document.getElementById("form-origin").value = data.origin || "";
                     setSelectValueSafely(document.getElementById("form-machine"), data.machine);
-                    document.getElementById("form-date").value = data.roastDate || new Date().toISOString().split('T')[0];
+                    document.getElementById("form-date").value = data.roastDate || taipeiDay();
                     document.getElementById("form-process").value = data.process || "";
                     document.getElementById("form-altitude").value = data.altitude || "";
                     document.getElementById("form-variety").value = data.variety || "";
@@ -695,7 +658,7 @@
                     document.getElementById("form-charge-temp").value = data.chargeTemp || "";
                     document.getElementById("form-fc-temp").value = data.fcTemp || "";
                     document.getElementById("form-drop-temp").value = data.dropTemp || "";
-                    document.getElementById("form-roast").value = data.roastLevel || "淺焙";
+                    setSelectValueSafely(document.getElementById("form-roast"), data.roastLevel || "未提供");
                     document.getElementById("form-tp-time").value = data.tpTime || "";
                     document.getElementById("form-fc-time").value = data.fcTime || "";
                     document.getElementById("form-drop-time").value = data.dropTime || "";
@@ -724,47 +687,29 @@
                         timelineActions = data.timelineActions;
                     }
 
+                    readEvents = editEvents(document.getElementById("event-fields"), timelineActions);
+                    document.getElementById("event-editor").hidden = !timelineActions.length;
+                    attachPhoto(data,async reviewed=>{
+                        if(currentGrid().saved.length || readEvents().length)throw Error('已有紀錄，請先核對下方表單。');
+                        const record={...data,...reviewed,rorDatapoints:JSON.parse(reviewed.rorDatapointsJson),
+                            timelineActions:JSON.parse(reviewed.timelineActionsJson)};
+                        if(data.dtrRatio)record.dtrRatio=data.dtrRatio;
+                        const result=await publicationStore.save(data.id,record,editingWorkspace,'roast');
+                        if(result.rorDatapointsJson!==reviewed.rorDatapointsJson||result.timelineActionsJson!==reviewed.timelineActionsJson
+                           || result.rorPhotoEvidence?.dataUrl!==data.rorPhotoEvidence.dataUrl)throw Error('回讀不符，請重新整理後核對。');
+                    });
                     if (datapoints && datapoints.length > 0) {
-                        // 將 timelineActions 建立成以時間為 key 的 Map
-                        const timelineMap = new Map();
-                        timelineActions.forEach(action => {
-                            if (Array.isArray(action) && action.length >= 4) {
-                                timelineMap.set(action[0], `火力 ${action[2]}, 風門 ${action[3]}`);
-                            }
-                        });
-                        
-                        datapoints.forEach(dp => {
-                            let timeStr = "";
-                            let tempVal = "";
-                            let noteVal = "";
-                            
-                            if (Array.isArray(dp)) {
-                                timeStr = dp[0];
-                                tempVal = dp[1];
-                                noteVal = dp[3] || "";
-                            } else {
-                                timeStr = dp.timeStr || (dp.timeS !== undefined ? `${Math.floor(dp.timeS / 60)}:${dp.timeS % 60 < 10 ? '0' : ''}${dp.timeS % 60}` : "");
-                                tempVal = dp.beanTemp;
-                                noteVal = dp.note || "";
-                            }
-                            
-                            if (timelineMap.has(timeStr)) {
-                                const actionNote = timelineMap.get(timeStr);
-                                if (noteVal) {
-                                    noteVal = noteVal + " (" + actionNote + ")";
-                                } else {
-                                    noteVal = actionNote;
-                                }
-                            }
-                            
-                            addGridRow(timeStr, tempVal, noteVal);
-                        });
+                        for (const dp of datapoints) {
+                            const view = pointView(dp);
+                            addGridRow(view.timeStr, view.beanTemp, view.note, dp);
+                        }
                     } else {
                         initializeEmptyGrid();
                     }
 
                     autoCalculate();
                     liveUpdateChartPreview();
+                    loadedPrivateRecord = data;
                 } else {
                     alert("⚠️ 找不到該筆烘焙紀錄。");
                     initializeEmptyGrid();
@@ -793,7 +738,7 @@
             const dropTimeStr = document.getElementById("form-drop-time").value;
 
             // 計算失重比
-            let lossRatioStr = "0.0%";
+            let lossRatioStr = "—";
             if (!isNaN(inputMass) && !isNaN(outputMass) && inputMass > 0) {
                 const loss = ((inputMass - outputMass) / inputMass) * 100;
                 lossRatioStr = `${loss.toFixed(1)}%`;
@@ -801,7 +746,7 @@
             document.getElementById("form-calc-loss").innerText = lossRatioStr;
 
             // 計算 DTR
-            let dtrStr = "0.0%";
+            let dtrStr = "—";
             const fcS = timeToSeconds(fcTimeStr);
             const dropS = timeToSeconds(dropTimeStr);
 
@@ -823,19 +768,11 @@
             const gridBody = document.getElementById("ror-grid-body");
             gridBody.innerHTML = "";
             
-            defaultTimes.forEach((t, i) => {
-                let note = "";
-                if (i === 0) note = "入豆溫";
-                if (t === "01:30") note = "回溫點成立";
-                if (t === "06:00") note = "轉黃點完成脫水";
-                if (t === "08:00") note = "一爆開始";
-                if (t === "09:30") note = "出豆冷卻";
-                addGridRow(t, "", note);
-            });
+            defaultTimes.forEach(t => addGridRow(t));
             liveUpdateChartPreview();
         }
 
-        function addGridRow(timeStr = "", tempVal = "", noteVal = "") {
+        function addGridRow(timeStr = "", tempVal = "", noteVal = "", original = null) {
             const gridBody = document.getElementById("ror-grid-body");
             const tr = document.createElement("tr");
             tr.className = "border-b border-[#c49a6c]/20 hover:bg-[#f5f2eb]/50 transition-colors";
@@ -848,7 +785,7 @@
                     <input type="number" step="0.1" class="grid-temp w-full bg-[#fcfbfa] text-[#2b2621] text-sm md:text-base font-bold border border-[#c49a6c]/35 focus:border-brass-gold focus:outline-none rounded px-2 py-2 font-mono text-center shadow-sm" placeholder="溫度 °C">
                 </td>
                 <td class="p-2">
-                    <input type="text" class="grid-ror w-full bg-[#f5f2eb] text-[#5c544c] text-sm md:text-base font-bold border border-[#c49a6c]/20 rounded px-2 py-2 cursor-not-allowed font-mono text-center" readonly value="--">
+                    <input type="number" step="any" aria-label="升溫率，可手動修正" class="grid-ror w-full bg-[#f5f2eb] text-[#5c544c] text-sm font-bold border rounded px-2 py-2 font-mono text-center" placeholder="—">
                 </td>
                 <td class="p-2">
                     <input type="text" class="grid-note w-full bg-[#fcfbfa] text-[#2b2621] text-sm md:text-base border border-[#c49a6c]/35 focus:border-brass-gold focus:outline-none rounded px-2 py-2 font-serif shadow-sm" placeholder="風火變更或註記">
@@ -857,6 +794,8 @@
                     <button type="button" data-delete-grid-row class="text-red-500 hover:text-red-400 font-serif font-bold text-sm md:text-base p-1">❌</button>
                 </td>
             `;
+            tr.original = original;
+            tr.querySelector('.grid-ror').addEventListener('input', e => { tr.manualRor=e.target.value; });
             tr.querySelector('.grid-time').value = timeStr ?? '';
             tr.querySelector('.grid-temp').value = tempVal ?? '';
             tr.querySelector('.grid-note').value = noteVal ?? '';
@@ -877,63 +816,15 @@
             liveUpdateChartPreview();
         }
 
-        function recalculateGrid() {
-            const rows = document.querySelectorAll("#ror-grid-body tr");
-            const datapoints = [];
-            
-            let prevTime = null;
-            let prevTemp = null;
-            
-            rows.forEach((row, index) => {
-                const timeInput = row.querySelector(".grid-time");
-                const tempInput = row.querySelector(".grid-temp");
-                const rorDisplay = row.querySelector(".grid-ror");
-                const noteInput = row.querySelector(".grid-note");
-                
-                if (!timeInput || !tempInput) return;
-
-                const timeStr = timeInput.value.trim();
-                const tempVal = parseFloat(tempInput.value);
-                const noteVal = noteInput.value.trim();
-                
-                if (!timeStr) return;
-                
-                const currSeconds = timeToSeconds(timeStr);
-                
-                let ror = 0;
-                if (index > 0 && !isNaN(tempVal) && prevTime !== null && prevTemp !== null) {
-                    const dt = currSeconds - prevTime;
-                    const dbt = tempVal - prevTemp;
-                    if (dt > 0) {
-                        ror = parseFloat(((dbt / dt) * 60).toFixed(1));
-                    }
-                }
-                
-                if (!isNaN(tempVal)) {
-                    if (index === 0) {
-                        rorDisplay.value = "0.0 (入豆)";
-                    } else {
-                        rorDisplay.value = ror.toFixed(1);
-                    }
-                    datapoints.push({
-                        timeS: currSeconds,
-                        beanTemp: tempVal,
-                        ror: index === 0 ? 0 : ror,
-                        note: noteVal,
-                        timeStr: timeStr
-                    });
-                    
-                    prevTime = currSeconds;
-                    prevTemp = tempVal;
-                } else {
-                    rorDisplay.value = "--";
-                }
-            });
-            
-            return datapoints;
+        function currentGrid(strict = false) {
+            return readGrid(Array.from(document.querySelectorAll('#ror-grid-body tr'), row => ({
+                original: row.original, time: row.querySelector('.grid-time').value,
+                temp: row.querySelector('.grid-temp').value, note: row.querySelector('.grid-note').value,
+                manualRor:row.manualRor,
+                display: value => { if(row.manualRor===undefined) row.querySelector('.grid-ror').value = value ?? ''; }
+            })), strict);
         }
-
-        // 4. 即時更新 ROR 預覽圖表
+        function recalculateGrid() { return currentGrid().points; }
         function liveUpdateChartPreview() {
             const pts = recalculateGrid();
             if (pts.length === 0) return;
@@ -1094,26 +985,28 @@
 
             const submitBtn = document.getElementById("submit-btn");
             const originalBtnText = submitBtn.innerText;
-            submitBtn.innerText = "⏳ 正在同步同步至雲端資料庫...";
+            submitBtn.innerText = "⏳ 正在同步至雲端資料庫...";
             submitBtn.disabled = true;
 
             const beanName = document.getElementById("form-bean").value;
             const origin = document.getElementById("form-origin").value;
             const machine = document.getElementById("form-machine").value;
             const date = document.getElementById("form-date").value;
-            const inputMass = parseFloat(document.getElementById("form-input-mass").value) || 1000;
-            const outputMass = parseFloat(document.getElementById("form-output-mass").value) || 880;
-            const chargeTemp = parseFloat(document.getElementById("form-charge-temp").value) || 200;
-            const fcTemp = parseFloat(document.getElementById("form-fc-temp").value) || 185;
-            const dropTemp = parseFloat(document.getElementById("form-drop-temp").value) || 193;
-            const roastLevel = document.getElementById("form-roast").value;
-            const tpTime = document.getElementById("form-tp-time").value || "01:20";
-            const fcTime = document.getElementById("form-fc-time").value;
-            const dropTime = document.getElementById("form-drop-time").value;
-
-            const pts = recalculateGrid();
-            if (pts.length === 0) {
-                alert("請至少輸入一個烘焙觀測溫度節點！");
+            const number = key => document.getElementById('form-'+key).valueAsNumber;
+            const inputMass = number('input-mass'), outputMass = number('output-mass');
+            const chargeTemp = number('charge-temp'), fcTemp = number('fc-temp'), dropTemp = number('drop-temp');
+            const roastLevel = document.getElementById('form-roast').value;
+            const tpTime = document.getElementById('form-tp-time').value;
+            const fcTime = document.getElementById('form-fc-time').value;
+            const dropTime = document.getElementById('form-drop-time').value;
+            let pts, saved, existingEvents;
+            try {
+                ({points:pts,saved} = currentGrid(true));
+                existingEvents = readEvents();
+                if (loadedPrivateRecord?.rorDatapoints?.length && !pts.length) throw Error('請保留原始曲線，無法以空白覆蓋。');
+                if (!(timeToSeconds(fcTime)>0 && timeToSeconds(dropTime)>timeToSeconds(fcTime))) throw Error('請核對一爆和下豆時間。');
+            } catch (error) {
+                alert(error.message);
                 submitBtn.innerText = originalBtnText;
                 submitBtn.disabled = false;
                 return;
@@ -1126,8 +1019,8 @@
 
             const saveId = editingRecordId || `roast_${Date.now()}`;
 
-            const timelineActions = pts
-                .filter(pt => pt.note !== "")
+            const timelineActions = existingEvents.length ? existingEvents : pts
+                .filter(pt => pt.note && !pt.estimated)
                 .map(pt => {
                     let burner = "自訂火力";
                     let damper = "風門";
@@ -1146,13 +1039,6 @@
                     };
                 });
 
-            if (timelineActions.length === 0) {
-                timelineActions.push(
-                    { time: "00:00", temp: chargeTemp, burner: "預設高火力", damper: "低風門", note: "入豆初始配置" },
-                    { time: tpTime, temp: pts.find(p => p.timeStr === tpTime)?.beanTemp || 96, burner: "全火力輸出", damper: "對流風門", note: "通過回溫點，脫水階段開啟" },
-                    { time: fcTime, temp: fcTemp, burner: "火力微調調降", damper: "風門全開", note: "一爆開始，排走煙塵，防溫升過陡" }
-                );
-            }
 
             const newRecord = {
                 ...loadedPrivateRecord,
@@ -1170,27 +1056,28 @@
                 greenBeanResearch: latestFlavorResearch,
                 referenceConfidence: latestFlavorResearch?.confidence || "none",
                 referenceSources: latestFlavorResearch?.sources || [],
-                referenceConflicts: latestFlavorResearch?.conflicts || [],
+                referenceConflicts: [...new Set([...(loadedPrivateRecord?.referenceConflicts || []), ...(latestFlavorResearch?.conflicts || [])])],
                 roastLevel: roastLevel,
                 chargeMassG: inputMass,
                 dropMassG: outputMass,
                 chargeTemp: chargeTemp,
-                tpTemp: pts.find(p => p.timeStr === tpTime)?.beanTemp || 96,
+                tpTemp: pts.find(p => p.timeStr === tpTime)?.beanTemp ?? (tpTime === loadedPrivateRecord?.tpTime ? loadedPrivateRecord.tpTemp : null),
                 tpTime: tpTime,
                 fcTemp: fcTemp,
                 fcTime: fcTime,
                 dropTemp: dropTemp,
                 dropTime: dropTime,
-                dtrRatio: `${dtr.toFixed(1)}%`,
-                lossRatio: `${loss.toFixed(1)}%`,
+                dtrRatio: loadedPrivateRecord?.dtrRatio && fcTime===loadedPrivateRecord.fcTime && dropTime===loadedPrivateRecord.dropTime
+                    ? loadedPrivateRecord.dtrRatio : dtr.toFixed(1)+'%',
+                lossRatio: Number.isFinite(loss) ? loss.toFixed(1)+'%' : null,
                 flavorTop: document.getElementById("form-flavor-top").value || "",
                 flavorMid: document.getElementById("form-flavor-mid").value || "",
                 flavorBase: document.getElementById("form-flavor-base").value || "",
                 storyCopy: document.getElementById("form-story-copy").value || "",
                 brewTemp: document.getElementById("form-brew-temp").value || "88°C - 90°C",
                 brewMethod: document.getElementById("form-brew-method").value || "中偏粗研磨 / V60 濾杯",
-                rorDatapointsJson: JSON.stringify(pts),
-                timelineActionsJson: JSON.stringify(timelineActions)
+                rorDatapoints: saved,
+                timelineActions
             };
 
             try {
@@ -1560,8 +1447,15 @@
 
         // 綁定全域函式至 window 以利 HTML 事件觸電
         window.renderMachineSOP = renderMachineSOP;
+        let adminReady=false, loadingEdit=false;
+        async function startEdit(){
+            loadingEdit=true;
+            try {await loadRecordForEdit(editingRecordId);} finally {loadingEdit=false;}
+        }
         window.loadPrivateRoastAfterLogin = () => {
-            if (editingRecordId && !loadedPrivateRecord) loadRecordForEdit(editingRecordId);
+            adminReady=true;
+            if (!new URLSearchParams(location.search).has('copy')) mountQuick(publicationStore);
+            if (editingRecordId && !loadedPrivateRecord && !loadingEdit) startEdit();
         };
         window.loadMozartTemplate = loadMozartTemplate;
         window.clearGrid = clearGrid;

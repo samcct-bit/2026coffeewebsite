@@ -1,4 +1,7 @@
 Gemini Apps/
+*roasting*export*.md
+**/*ror-data/
+private-roasts/
 
 # 管理員工具腳本 (含 API Key，不應上傳至公開 Git)
 delete_docs.js

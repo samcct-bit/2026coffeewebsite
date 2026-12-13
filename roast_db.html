@@ -318,6 +318,7 @@
                     >
                 </div>
 
+                <a href="./roast_live.html" class="block rounded-xl bg-brass-gold text-obsidian text-center font-bold p-3 mb-3">快速記一鍋 · 待送清單</a>
                 <!-- 烘焙紀錄滾動列表 -->
                 <div class="flex-grow overflow-y-auto space-y-3 pr-1" id="records-list">
                     <!-- 經由 JS 動態渲染 -->
@@ -335,9 +336,9 @@
                         onclick="document.getElementById('import-file').click()" 
                         class="bg-charcoal hover:bg-brass-gold text-white hover:text-obsidian border border-white/10 py-2.5 rounded-xl text-[10px] font-serif tracking-widest font-bold transition-all"
                     >
-                        📥 匯入資料庫
+                        📥 預覽匯入 JSON / MD
                     </button>
-                    <input type="file" id="import-file" class="hidden" accept=".json" onchange="importJSON(event)">
+                    <input type="file" id="import-file" class="hidden" accept=".json,.md" onchange="importJSON(event)">
                 </div>
 
             </div>
@@ -347,7 +348,8 @@
         <section class="lg:col-span-8 flex flex-col gap-6">
             
             <!-- 目前選擇之曲線大儀表板 -->
-            <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden" id="dashboard-detail">
+            <p id="record-status" role="status">讀取批次中…</p>
+            <div hidden class="glass-panel rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden" id="dashboard-detail">
                 <div class="absolute top-0 left-0 w-full h-[4px] bg-gradient-to-r from-brass-gold/20 via-brass-gold to-brass-gold/20"></div>
                 
                 <!-- 豆款基本標題與數據 -->
@@ -398,6 +400,7 @@
                     </div>
                 </div>
 
+                <section id="private-photo" hidden class="rounded-2xl p-4 mb-6 border border-brass-gold/25 bg-black/30" aria-label="私有曲線照片"></section>
                 <section id="publication-panel" class="rounded-2xl p-4 mb-6 border border-brass-gold/25 bg-black/30" aria-label="草稿審核與發布"></section>
 
                 <!-- 雙軸 ROR 圖表容器 -->
@@ -459,6 +462,8 @@
         // 1. 初始化資料庫（預載 3 款高畫質 ROR 數據，對應精品豆與烘豆機建議）
         
         // --- Firebase Cloud Firestore SDK 導入與初始化 ---
+        import { initialId, previewImport, insertDrafts } from './js/import_guard.js';
+        import { photoEvidence } from './js/quick.js';
         import { publicationStore } from './js/publication_store.js';
         import { renderPublicationPanel } from './js/publication_panel.js';
 
@@ -4443,6 +4448,7 @@
                     statusBadge.className = "bg-green-500/10 border border-green-500/20 text-green-500 text-[9px] tracking-widest px-2.5 py-1 rounded-full font-serif";
                 }
             } catch (err) {
+                showRecordDetail(null, '無法讀取批次，請重新登入或重試');
                 console.error("[-] Cloud Firestore 連線失敗: ", err);
                 if (statusBadge) {
                     statusBadge.innerText = "請先登入；連線失敗時不會覆寫資料";
@@ -4451,20 +4457,8 @@
                 return;
             }
             
-            // 過濾：只保留有 ROR 數據觀測點的紀錄，避免雜亂的歷史討論紀錄出現在列表
-            renderRecordsList();
-            if (roastingDatabase.length > 0) {
-                const requestedId = preferredId || selectedRecord?.id || new URLSearchParams(window.location.search).get("id");
-                const initialRecord = requestedId
-                    ? roastingDatabase.find(record => record.id === requestedId)
-                    : null;
-                showRecordDetail((initialRecord || roastingDatabase[0]).id);
-            } else {
-                selectedRecord = null;
-                document.getElementById('publication-panel').replaceChildren();
-                document.getElementById('detail-bean-name').textContent = '尚無烘焙紀錄';
-                if (rorChartInstance) { rorChartInstance.destroy(); rorChartInstance = null; }
-            }
+            const requested = preferredId ?? selectedRecord?.id ?? new URLSearchParams(location.search).get('id');
+            showRecordDetail(initialId(roastingDatabase, requested));
         }
         window.refreshCoffeeWorkspace = refreshCoffeeWorkspace;
         refreshCoffeeWorkspace();
@@ -4524,15 +4518,34 @@
                         actions[button.dataset.recordAction](button.dataset.recordId);
                     });
                 });
+                if(rec.quickToken || rec.rorPhotoEvidence){
+                    const tag=document.createElement('p');
+                    const n=rec.rorDatapoints.filter(p=>Number.isFinite(p?.ror)).length;
+                    tag.className='text-xs text-amber-200 mb-2';
+                    tag.textContent=[rec.rorPhotoEvidence?.dataUrl?'已存照片':'未附照片',n?'ROR '+n+' 點':'待補 ROR',rec.chargeMassG?rec.chargeMassG+' g':'',rec.dropTime?'下豆 '+rec.dropTime:'',rec.id.slice(-6)].filter(Boolean).join(' · ');
+                    card.prepend(tag);
+                }
                 list.appendChild(card);
             });
         }
 
         // 4. 展示單一烘焙紀錄之詳細數據與繪製 ROR
-        function showRecordDetail(id) {
-            const rec = roastingDatabase.find(r => r.id === id);
-            if (!rec) return;
-            
+        function showRecordDetail(id, message) {
+            const rec = id ? roastingDatabase.find(r => r.id === id) : null;
+            const photo=document.getElementById('private-photo');
+            photo.replaceChildren();
+            photo.hidden=true;
+            document.getElementById('dashboard-detail').hidden = !rec;
+            document.getElementById('record-status').textContent = rec ? '' :
+                message || (id == null ? '尚無烘焙紀錄' : '查無指定批次：' + (id || '空白 ID') + '，請從列表選取。');
+            document.getElementById('obsidian-output-container').classList.add('hidden');
+            if (!rec) {
+                selectedRecord = null;
+                document.getElementById('publication-panel').replaceChildren();
+                if (rorChartInstance) { rorChartInstance.destroy(); rorChartInstance = null; }
+                renderRecordsList();
+                return;
+            }
             selectedRecord = rec;
             renderPublicationPanel(document.getElementById('publication-panel'), rec, {
                 store: publicationStore, changed: workspaceChanged, edit: openEditModal
@@ -4540,14 +4553,43 @@
             document.querySelectorAll('.js-reanalyze-record').forEach(button => {
                 if (!button.dataset.recordAction) button.dataset.reanalyzeId = rec.id;
             });
+            if (rec.quickToken || rec.rorPhotoEvidence || rec.importSource) {
+                const link=document.createElement('a');
+                link.href='./roast_live.html?id='+encodeURIComponent(rec.id);
+                link.className='block underline text-brass-gold my-3';
+                const url=rec.rorPhotoEvidence?.dataUrl;
+                const hasPhoto=typeof url==='string' && url.startsWith('data:image/jpeg;base64,');
+                const n=rec.rorDatapoints.filter(p=>Number.isFinite(p?.ror)).length;
+                const status=document.createElement('p');
+                status.className='text-sm text-amber-200';
+                status.textContent=(hasPhoto?'私有照片已同步':'未附照片')+' · '+rec.id.slice(-6)+' · '+
+                    (n?'ROR '+n+' 點'+(rec.rorDatapoints.some(p=>p?.estimated)?'（含照片估讀）':'')+' · 風火與事件 '+rec.timelineActions.length+' 筆':
+                    hasPhoto?'尚無 ROR。開啟照片後自動估讀，請先核對再儲存。':'尚無 ROR');
+                link.textContent=hasPhoto?(n?'核對照片與曲線':'從照片估讀 ROR'):'補登本鍋資料';
+                photo.hidden=false;
+                photo.append(status,link);
+                if(hasPhoto){
+                    const img=new Image();
+                    img.alt=rec.beanName+' 私有烘焙曲線照片';
+                    img.className='w-full rounded-xl';
+                    img.src=url;
+                    photo.append(img);
+                }
+            }
+            const source = rec.importSource;
+            if (source?.row?.batch_sequence) {
+                const info = document.createElement('p');
+                info.textContent = `來源 ${source.file} 第 ${source.row.batch_sequence} 鍋｜原始 DTR ${source.row.dtr_percent}%、重算 ${source.calculatedDtr}%（差 ${source.delta} 個百分點）｜${source.row.roast_strategy}`;
+                document.getElementById('publication-panel').append(info);
+            }
             renderRecordsList(); // 重新整理列表高亮
 
             // 更新詳細數據顯示
             document.getElementById("detail-origin-roast").innerText = `${rec.origin} · ${rec.roastLevel}`;
             document.getElementById("detail-bean-name").innerText = rec.beanName;
             document.getElementById("detail-machine-date").innerText = `烘豆機: ${rec.machine} | 烘焙日期: ${rec.roastDate}`;
-            document.getElementById("detail-dtr").innerText = rec.dtrRatio;
-            document.getElementById("detail-loss").innerText = rec.lossRatio;
+            document.getElementById("detail-dtr").innerText = rec.dtrRatio || '未提供';
+            document.getElementById("detail-loss").innerText = rec.lossRatio || '未提供';
 
             // 渲染風火操作時間軸
             const timelineContainer = document.getElementById("detail-timeline");
@@ -4816,43 +4858,69 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
         }
 
         async function importJSON(event) {
-            const file = event.target.files[0];
+            const input = event.target;
+            const file = input.files[0];
             if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = async function(e) {
-                try {
-                    const imported = JSON.parse(e.target.result);
-                    if (Array.isArray(imported)) {
-                        if (!confirm('匯入內容只會另存為待審核草稿，不會直接更動公開版。相同 ID 的既有草稿會被取代，確定繼續？')) return;
-                        
-                        let successCount = 0;
-                        for (let rec of imported) {
-                            try {
-                                const seedData = { ...rec };
-                                seedData.rorDatapointsJson = JSON.stringify(rec.rorDatapoints || []);
-                                seedData.timelineActionsJson = JSON.stringify(rec.timelineActions || []);
-                                delete seedData.rorDatapoints;
-                                delete seedData.timelineActions;
-                                const current = await publicationStore.read(rec.id);
-                                await publicationStore.save(rec.id, seedData, current?._workspace || publicationStore.newContext(), 'import');
-                                successCount++;
-                            } catch (err) {
-                                console.error("匯入單筆資料失敗:", rec.id, err);
-                            }
-                        }
-                        await refreshCoffeeWorkspace();
-                        alert('草稿匯入完成：' + successCount + ' / ' + imported.length + ' 筆。公開內容未變更，請逐筆審核發布。');
-                    } else {
-                        alert("匯入失敗：JSON 格式不正確，必須是 JSON 陣列。");
-                    }
-                } catch(err) {
-                    alert("匯入發生錯誤，請確保上傳的是正確的 Gàn-sîng-Kim 資料庫備份 JSON 檔案。");
+            input.value = '';
+            input.disabled = true;
+            try {
+                const text = await file.text();
+                let date = file.name.match(/^(\d{4})[-_]?(\d\d)[-_]?(\d\d)/)?.slice(1).join('-');
+                if (!date && /"batch_sequence"\s*:/.test(text)) {
+                    date = prompt('請輸入摘要烘焙日期（YYYY-MM-DD）');
+                    if (!date) return;
                 }
-            };
-            reader.readAsText(file);
+                const existing = new Set((await publicationStore.list()).map(r => r.id));
+                const plan = previewImport(text, file.name, existing, date);
+                const dialog = document.createElement('dialog');
+                dialog.className = 'bg-charcoal text-white p-6 rounded-xl max-w-[95vw]';
+                dialog.innerHTML = '<h3></h3><pre class="my-4 max-h-[60vh] overflow-auto whitespace-pre-wrap"></pre><form method="dialog" class="flex justify-between"><button>取消</button><button value="save" class="text-brass-gold">確認新增私有草稿</button></form>';
+                dialog.querySelector('h3').textContent = `匯入預覽｜新增 ${plan.pending.length}、跳過既有 ${plan.skipped}、無效 ${plan.invalid}` + (plan.invalid ? '，請修正後重新匯入' : '');
+                dialog.querySelector('pre').textContent = plan.lines.join('\n');
+                const summaries=plan.pending.filter(rec=>rec.importSource?.row?.batch_sequence && !rec.rorPhotoEvidence);
+                const photos=new Map();
+                if(summaries.length){
+                    const label=document.createElement('label'), picker=document.createElement('input'),info=document.createElement('pre');
+                    label.textContent='選填同場照片，依鍋次命名 1.jpg、2.jpg。請核對檔名，影像會壓縮。';
+                    picker.type='file';picker.multiple=true;picker.accept='image/jpeg,image/png,image/webp';
+                    info.className='whitespace-pre-wrap mb-4';
+                    label.append(picker,info);
+                    dialog.querySelector('form').before(label);
+                    picker.onchange=()=>{
+                        photos.clear();
+                        const messages=[];
+                        let invalid=false;
+                        for(const photo of picker.files){
+                            const n=Number(/^(\d+)\.(jpe?g|png|webp)$/i.exec(photo.name)?.[1]);
+                            const matches=summaries.filter(r=>r.importSource.row.batch_sequence===n);
+                            if(matches.length!==1 || photos.has(matches[0].id)){
+                                invalid=true;messages.push(photo.name+' 未配對或重複，請重新選擇');continue;
+                            }
+                            photos.set(matches[0].id,photo);
+                            messages.push(photo.name+' → '+matches[0].beanName+' '+matches[0].id);
+                        }
+                        info.textContent=messages.join('\n');
+                        dialog.querySelector('[value=save]').disabled=invalid;
+                    };
+                }
+                dialog.querySelector('[value=save]').disabled = !plan.pending.length;
+                document.body.append(dialog);
+                dialog.showModal();
+                await new Promise(resolve => dialog.onclose = resolve);
+                dialog.remove();
+                if (dialog.returnValue !== 'save' || !plan.pending.length) return;
+                for(const rec of plan.pending) if(photos.has(rec.id))
+                    rec.rorPhotoEvidence=await photoEvidence(photos.get(rec.id));
+                const failed = await insertDrafts(publicationStore, plan.pending);
+                await refreshCoffeeWorkspace();
+                alert(`新增私有草稿 ${plan.pending.length - failed.length}、跳過既有 ${plan.skipped}、衝突或失敗 ${failed.length}\n` + failed.join('\n'));
+            } catch (err) {
+                alert('匯入錯誤：' + err.message);
+            } finally {
+                input.disabled = false;
+            }
         }
-    
+
         // 安全設定 Select 下拉選單的值
         function setSelectValueSafely(selectEl, val) {
             if (!selectEl) return;
@@ -5165,7 +5233,8 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                     bypassCache: true
                 });
 
-                const qualityScore = AI.calculateRORQualityScore({ rorPoints, dtr, lossRatio });
+                const estimated = rorPoints.some(p => p?.estimated || p?.rorBasis === 'photo-estimate');
+                const qualityScore = estimated ? null : AI.calculateRORQualityScore({ rorPoints, dtr, lossRatio });
                 const updatedRecord = {
                     ...record,
                     flavorTop: flavor.topNote || record.flavorTop || '',
@@ -5176,7 +5245,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                     greenBeanResearch: flavor.greenBeanResearch || record.greenBeanResearch || null,
                     referenceConfidence: flavor.referenceConfidence || 'none',
                     referenceSources: flavor.referenceSources || [],
-                    referenceConflicts: flavor.referenceConflicts || [],
+                    referenceConflicts: [...new Set([...(record.referenceConflicts || []), ...(flavor.referenceConflicts || [])])],
                     aiRorDiagnosis: diagnosis,
                     aiAnalyzedAt: new Date().toISOString(),
                     aiAnalysisVersion: 'evidence-review-v7',

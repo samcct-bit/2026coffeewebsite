@@ -35,6 +35,44 @@ test('insufficient numeric ROR does not call paid API or report good quality', a
     }
     assert.equal(calls, 0);
 });
+test('照片估讀只在本機摘要，保留實際零值，依時間找最末有效點', async () => {
+    let calls = 0;
+    const ctx = engine(async () => { calls++; throw new Error('unexpected fetch'); });
+    const rorPoints = [
+        { timeStr: '08:30', estimated: true, ror: null },
+        { timeS: 495, estimated: true, ror: 0 },
+        { timeStr: '08:00', estimated: true, ror: '  ' },
+        { timeStr: '07:45', estimated: true, ror: -2 }
+    ];
+    const result = await ctx.generateRORDiagnosis({
+        rorPoints, fcTime: '07:10', dropTime: '08:33', dtr: '16.2%', lossRatio: '12'
+    });
+    assert.equal(calls, 0);
+    assert.equal(result.overallScore, '資料不足');
+    assert.equal(result.badge, '照片估讀');
+    assert.match(result.rorTrend, /有效 2 點，缺值 2 點，最末有效時間：8:15/);
+    assert.match(result.dtrEval, /發展時間 83 秒.*16\.2%/);
+    assert.match(result.lossEval, /12\.0%/);
+    assert.match(result.suggestion.join(' '), /風火.*一爆.*缺值不補零.*末段/);
+    assert.doesNotMatch(JSON.stringify(result), /瑕疵|焦灼|良好|需改善|熟度|風味/);
+    assert.doesNotMatch(ctx._formatRorSummary(rorPoints), /BT=0|08:00: .*?ROR=0/);
+});
+
+test('照片缺測與無效事件時間不可補零或推算發展秒數', async () => {
+    const ctx = engine();
+    const rorPoints = [
+        { timeS: null, rorBasis: 'photo-estimate', ror: 5 },
+        { timeStr: '08:60', ror: 8 },
+        { timeStr: '08:30', ror: Infinity }
+    ];
+    for (const fcTime of ['', '07:60', '09:00']) {
+        const result = await ctx.generateRORDiagnosis({ rorPoints, fcTime, dropTime: '08:30' });
+        assert.match(result.rorTrend, /有效 0 點，缺值 3 點，最末有效時間：無/);
+        assert.match(result.dtrEval, /發展時間無法計算/);
+        assert.doesNotMatch(result.dtrEval + result.lossEval, /0 秒|0%/);
+    }
+});
+
 test('offline DTR explanation does not claim floral or rounded cup quality', () => {
     const ctx = engine();
     for (const dtr of ['8', '15', '25']) {

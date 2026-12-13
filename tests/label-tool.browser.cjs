@@ -43,6 +43,7 @@ async function approve(page) { await page.locator('#reviewed').check(); await pa
             window.print = () => { window.dispatchEvent(new Event('beforeprint')); window.printCalls++; window.printPages = document.querySelectorAll('#print-root .label').length; };
         }, fixture);
         const page = await context.newPage(), errors = [];
+        page.on('dialog',dialog=>dialog.accept());
         page.on('pageerror', error => errors.push(error.message));
         await page.goto('http://127.0.0.1:5502/label.html?id=' + fixture.id);
         await page.locator('.label-qr path').waitFor();

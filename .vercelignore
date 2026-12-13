@@ -1,4 +1,7 @@
 .git
+*roasting*export*.md
+**/*ror-data/
+private-roasts/
 .env*
 **/.dev.vars*
 node_modules

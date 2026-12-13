@@ -1,0 +1,179 @@
+import {reviewPhoto} from './quick_review.js';
+import {taipeiDay} from './roast_grid.js';
+
+async function queue(method, value) {
+    const db=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('coffee-quick',1);
+        req.onupgradeneeded=()=>req.result.createObjectStore('pending',{keyPath:'id'});
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+    });
+    try {
+        return await new Promise((resolve,reject)=>{
+            const tx=db.transaction('pending',method==='getAll'?'readonly':'readwrite');
+            const store=tx.objectStore('pending');
+            const req=method==='getAll'?store.getAll():store[method](value);
+            tx.oncomplete=()=>resolve(req.result);
+            tx.onabort=()=>reject(tx.error || Error('本機空間不足'));
+        });
+    } finally { db.close(); }
+}
+
+export async function photoEvidence(file, preview=false) {
+    if(!file) return null;
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20000000)throw Error('請選 20 MB 內的 JPEG、PNG 或 WebP');
+    const image=await createImageBitmap(file);
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,1600/Math.max(image.width,image.height));
+    canvas.width=Math.max(1,Math.round(image.width*scale));
+    canvas.height=Math.max(1,Math.round(image.height*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    image.close();
+    for(const quality of [0.88,0.75,0.6,0.45]) {
+        const dataUrl=canvas.toDataURL('image/jpeg',quality);
+        if(dataUrl.startsWith('data:image/jpeg;base64,') && dataUrl.length<420000){
+            const photo={dataUrl,kind:'compressed-photo',pointDataAvailable:false};
+            if(!preview)return photo;
+            return {photo,source:canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)};
+        }
+    }
+    throw Error('照片過大，請裁切曲線區域後再試');
+}
+
+export async function syncOne(store,item) {
+    let result=await store.read(item.id);
+    if(!result){
+        await store.save(item.id,item,store.newContext(),'roast');
+        result=await store.read(item.id);
+    }
+    const matches=Object.entries(item).every(([key,value])=>key==='rorPhotoEvidence'
+        ? Object.entries(value).every(([field,v])=>result?.[key]?.[field]===v)
+        : result?.[key]===value);
+    if(!result || !matches || result._workspace?.hasDraft===false)
+        throw Error('雲端資料不同，保留本機副本，請核對批次');
+    return result.id;
+}
+
+export function mountQuick(store) {
+    const root=document.getElementById('quick');
+    if(root.childElementCount)return;
+    if(new URLSearchParams(location.search).has('id') || new URLSearchParams(location.search).has('editId'))return;
+    root.innerHTML=`<details class="glass-panel rounded-2xl p-5" open>
+      <summary class="font-bold cursor-pointer">快速記一鍋 · 上傳照片核對曲線</summary>
+      <p class="text-sm my-2">請在個人裝置使用。本機待送資料會在登出後保留，清除網站資料會遺失。同步僅存私有草稿，照片會壓縮，請另留原圖。</p>
+      <form class="grid gap-3 md:grid-cols-3">
+        <label>豆名<input required maxlength="240" name="bean" class="border rounded p-2 block w-full" placeholder="可沿用上鍋豆名"></label>
+        <label>烘焙日期<input required type="date" name="day" class="border rounded p-2 block w-full"></label>
+        <label>曲線照片（選填）<input name="image" class="block w-full" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <section hidden class="md:col-span-3 min-w-0" id="quick-review"></section>
+        <button type="submit" class="rounded-xl bg-[#275449] p-3 text-white font-bold">存到本機待送</button>
+        <button type="button" class="border rounded-xl p-3" id="send-quick">同步全部待送草稿</button>
+        <button type="button" hidden id="clear-quick-image" class="underline">移除照片並清除估讀</button>
+      </form>
+      <p role="status" class="my-2"></p><div id="quick-list"></div></details>`;
+    const form=root.querySelector('form'),fields=form.elements, list=root.querySelector('#quick-list');
+    const status=root.querySelector('[role=status]');
+    fields.day.value=taipeiDay();
+    const render=async()=>{
+        const items=await queue('getAll');
+        list.replaceChildren();
+        for(const item of items){
+            const line=document.createElement('div'),remove=document.createElement('button');
+            line.className='py-2 border-t';
+            line.textContent=item.roastDate+' · '+item.beanName+' · '+new Date(item.createdLocal).toLocaleTimeString('zh-TW')+(item.rorPhotoEvidence?' · 有照片':'')+'　';
+            remove.textContent='移除本機副本';
+            remove.onclick=()=>run(async()=>{
+                if(confirm('確定移除這筆本機待送紀錄？未同步的資料無法復原。'))await queue('delete',item.id);
+            });
+            const retry=document.createElement('button');
+            retry.textContent='重試此筆';
+            retry.className='border rounded p-2 mr-3';
+            retry.onclick=()=>run(()=>send([item]));
+            line.append(retry,remove);list.append(line);
+        }
+        root.querySelector('#send-quick').textContent='同步全部待送草稿（'+items.length+'）';
+    };
+    let busy=false;
+    async function run(action){
+        if(busy)return;
+        busy=true;
+        root.querySelectorAll('button,input').forEach(el=>el.disabled=true);
+        try { await action();await render(); }
+        catch(err){status.textContent='未完成，請核對待送清單。'+err.message;}
+        finally {busy=false;root.querySelectorAll('button,input').forEach(el=>el.disabled=false);}
+    }
+    const host=root.querySelector('#quick-review'),submit=form.querySelector('[type=submit]');
+    const clear=root.querySelector('#clear-quick-image');
+    let review,photo;
+    function resetPreview(){
+        review=photo=null;
+        clear.hidden=true;
+        submit.formNoValidate=false;
+        host.hidden=true;
+        host.oninput=null;
+        host.replaceChildren();
+        submit.textContent='存到本機待送';
+    }
+    clear.onclick=()=>{
+        fields.image.value='';
+        resetPreview();
+        status.textContent='已移除照片，可直接儲存豆名與日期。';
+    };
+    fields.image.onchange=()=>run(async()=>{
+        resetPreview();
+        const file=fields.image.files[0];
+        if(!file){status.textContent='';return;}
+        clear.hidden=false;
+        status.textContent='正在辨識照片…';
+        const preview=await photoEvidence(file,true);
+        photo=preview.photo;
+        review=await reviewPhoto(host,preview.source,photo);
+        host.hidden=false;
+        submit.textContent='確認後存到本機待送';
+        status.textContent='請核對照片與資料，尚未儲存。';
+    });
+    form.addEventListener('change',()=>{submit.formNoValidate=!!fields.photoOnly?.checked;});
+    form.onsubmit=e=>{
+        e.preventDefault();
+        run(async()=>{
+            const beanName=fields.bean.value.trim();
+            if(!beanName)throw Error('請填豆名');
+            if(!fields.day.value)throw Error('請填烘焙日期');
+            if(fields.image.files.length && !review)throw Error('照片尚未就緒，請重新選取或清除。');
+            const reviewed=review?.();
+            if(review && !confirm(fields.photoOnly.checked
+                ? '確認只儲存豆名、日期與照片，不帶入事件、曲線或風火？'
+                : '已核對照片、事件、ROR 與風火，確認存到本機待送？'))return;
+            status.textContent='正在儲存…';
+            const id='roast_quick_'+crypto.randomUUID();
+            await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,
+                roastDate:fields.day.value,origin:'',process:'',machine:'未提供',roastLevel:'未提供',
+                ...(photo?{rorPhotoEvidence:photo}:{}),rorDatapointsJson:'[]',timelineActionsJson:'[]',...reviewed});
+            resetPreview();
+            fields.image.value='';
+            status.textContent='已存本機，可沿用豆名記下一鍋。';
+        });
+    };
+    root.querySelector('#send-quick').onclick=()=>run(async()=>send(await queue('getAll')));
+    async function send(items){
+        let sent=0,failed=0,message='';
+        const confirmed=[];
+        status.textContent='同步中…';
+        for(const item of items){
+            try { await syncOne(store,item);await queue('delete',item.id);sent++;confirmed.push(item); }
+            catch(err){failed++;message=err.message;}
+        }
+        status.textContent='已回讀確認 '+sent+' 鍋，待重試 '+failed+' 鍋。'+message;
+        for(const item of confirmed){
+            const link=document.createElement('a');
+            link.href='./roast_live.html?id='+encodeURIComponent(item.id);
+            link.className='block underline py-2';
+            link.textContent=item.beanName+' · '+item.id.slice(-6)+(item.rorPhotoEvidence?' · 照片已同步，查看紀錄':' · 補登資料');
+            const db=document.createElement('a');
+            db.href='./roast_db.html?id='+encodeURIComponent(item.id);
+            db.className='block underline mb-3';db.textContent='在資料庫查看此鍋';
+            status.append(link,db);
+        }
+    }
+    run(async()=>{});
+}
