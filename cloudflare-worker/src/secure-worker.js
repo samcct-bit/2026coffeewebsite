@@ -1,4 +1,4 @@
-import { HttpError, readJSON, checkPassword, firebaseSigningKey, mintFirebaseToken, verifyFirebaseToken, rateLimit, documentId, aiRequest } from './security.js';
+import { HttpError, readJSON, checkPassword, firebaseSigningKey, mintFirebaseToken, verifyFirebaseToken, rateLimit, aiRequest } from './security.js';
 
 const ORIGINS = ['https://gansingkim.com', 'https://samcct-bit.github.io', 'https://2026coffeewebsite.vercel.app'];
 
@@ -35,13 +35,7 @@ export function createWorker(resolveKey) {
                 const admin = await verifyFirebaseToken(authorization.slice(7), env, resolveKey);
                 await rateLimit(env.ADMIN_RATE_LIMITER, `coffee-admin:${admin.sub}`);
                 if (path === '/delete-record') {
-                    const body = await readJSON(request, 2048);
-                    const id = documentId(body.documentId);
-                    // 使用已驗證的使用者 token，讓 Firestore 規則再檢查一次，不再用服務帳戶繞過規則。
-                    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/coffee_roasts/${encodeURIComponent(id)}`;
-                    const response = await fetch(url, { method: 'DELETE', headers: { Authorization: authorization }, signal: AbortSignal.timeout(15000) });
-                    if (!response.ok) throw new HttpError(response.status === 403 ? 403 : 502, 'Delete failed; record unchanged');
-                    return reply({ success: true });
+                    throw new HttpError(410, 'Use the archived deletion transaction in the admin panel');
                 }
                 await rateLimit(env.AI_RATE_LIMITER, `coffee-ai:${admin.sub}`);
                 if (!env.GROQ_API_KEY) throw new HttpError(503, 'AI unavailable');

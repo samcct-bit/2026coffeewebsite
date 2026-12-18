@@ -72,3 +72,20 @@ test('changed roast invalidates evidence; missing session cannot be used to asse
         flavorTop: words.flavor, flavorMid: words.mouthfeel, flavorBase: words.aftertaste, cuppingSessionIds: ['missing-session-id'] }, updated._workspace);
     await assert.rejects(publication.publish(batch.id, forged._workspace, review), /不存在/);
 });
+
+test('直接鎖定杯測時，每杯每輪必填欄位都拒絕空字串和純空白', async () => {
+    const batch = await seed('cupping-blank');
+    const draft = await store.save(batch.id, store.newId(), form());
+    const ref = api.doc(adminDb, 'coffee_roast_drafts', batch.id, 'cupping_sessions', draft.id);
+    const lock = value => api.updateDoc(ref, {
+        form: value, status: 'locked', version: store.newId(),
+        updatedAt: api.serverTimestamp(), lockedAt: api.serverTimestamp()
+    });
+    for (const [i, key] of ['flavor', 'mouthfeel', 'aftertaste'].entries()) {
+        const value = form();
+        value.cups[i].rounds[i][key] = ['', '  ', '\t\n　'][i];
+        await assertFails(lock(value));
+    }
+    await assertFails(lock({ ...form(), greenLot: '　' }));
+    await lock(form());
+});

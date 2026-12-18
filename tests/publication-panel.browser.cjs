@@ -12,6 +12,8 @@ const fakeStore = [
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
     "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current()],read:async()=>current(),",
+    "historyIds:async()=>['deleted-id'],history:async()=>({items:[{version:'v1',archivedAt:new Date(),action:'remove',record:{beanName:'<b>已刪除</b>',roastDate:'2026-10-16'}}].map(x=>({...x,archivedAt:{toDate:()=>new Date()}}))}),",
+    "restore:async(batch,kind,version)=>{window.recoveryArgs=[batch,kind,version];return current();},",
     "save:async(id,record,ctx,source)=>{check(ctx);draft={payload:preparePayload(record),publishedPayload:draft?.publishedPayload||preparePayload(pub),status:'draft',draftVersion:'test-version-'+(++seq),basePublishedRevision:pub.publicationRevision||0,source};window.publicationTest.operations.push('save');localStorage.setItem('lastDraftSave',JSON.stringify({payload:draft.payload,publicSnapshot:pub,source}));return current();},",
     "publish:async(id,ctx,review)=>{check(ctx);previous=pub;pub=buildPublicSnapshot(draft.payload,review,{id,publicationRevision:(pub.publicationRevision||0)+1,publishedAt:{seconds:1}});draft={...draft,status:'published',publishedPayload:draft.payload,draftVersion:'test-version-'+(++seq)};window.publicationTest.operations.push('publish');return current();},",
     "discard:async()=>{draft={...draft,status:'published',payload:draft.publishedPayload,draftVersion:'test-version-'+(++seq)};return current();},",
@@ -44,6 +46,19 @@ const server = http.createServer(async (req, res) => {
         page.on('dialog', dialog => dialog.accept());
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
+        await page.click('#open-recovery');
+        await page.selectOption('#recovery select','deleted-id');
+        await page.getByText('私有草稿歷史',{exact:true}).click();
+        await page.locator('#recovery strong').waitFor();
+        assert.equal(await page.locator('#recovery strong b').count(),0);
+        await page.getByText('復原為私有草稿',{exact:true}).click();
+        await page.locator('#recovery').waitFor({state:'hidden'});
+        assert.deepEqual(await page.evaluate(()=>window.recoveryArgs),['deleted-id','draft','v1']);
+        await page.click('#open-recovery');
+        await page.evaluate(()=>window.dispatchEvent(new Event('coffee-logout')));
+        assert.equal(await page.locator('#recovery').isVisible(),false);
+        assert.equal(await page.locator('#recovery').textContent(),'');
+        await page.evaluate(()=>window.refreshCoffeeWorkspace());
         await page.evaluate(() => {
             window.GansingKimAI.generateRORDiagnosis = async () => ({ suggestion: '測試假設' });
             window.GansingKimAI.calculateRORQualityScore = () => 80;

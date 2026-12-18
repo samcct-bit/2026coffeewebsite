@@ -442,6 +442,9 @@
             document.getElementById('powder-input').oninput = calculateBrewing;
             document.getElementById('roast-select').onchange = calculateBrewing;
             calculateBrewing();
+            // 有雲端批次 ID 的豆款只由公開集合提供，避免下架後被內建清單重新顯示。
+            const catalogue = coffeeDatabase;
+            coffeeDatabase = catalogue.filter(bean => !bean.id.startsWith('roast_'));
             renderGrid();
 
             // 從 Cloud Firestore 動態抓取最新烘焙紀錄並合併顯示
@@ -557,6 +560,9 @@
                 });
 
                 if (cloudRecords.length > 0) {
+                    // 保留原有配對順序；只有匹配到雲端紀錄才顯示該預留位置。
+                    const placeholders = new Set(catalogue.filter(bean => bean.id.startsWith('roast_')));
+                    coffeeDatabase = catalogue.slice();
                     cloudRecords.forEach(cloudBean => {
                         const cleanCloudKey = normalizeHomepageBeanName(cloudBean.name);
                         if (!cleanCloudKey) return;
@@ -566,11 +572,13 @@
                         });
                         if (target) {
                             if (target.managed && !cloudBean.managed) return;
+                            placeholders.delete(target);
                             Object.assign(target, cloudBean);
                         } else {
                             coffeeDatabase.unshift(cloudBean);
                         }
                     });
+                    coffeeDatabase = coffeeDatabase.filter(bean => !placeholders.has(bean));
                     renderGrid();
                 }
                 document.getElementById('notice').hidden = true;

@@ -6,6 +6,41 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
     const { doc, collection, getDoc, getDocs, runTransaction, serverTimestamp, query, orderBy, limit } = api;
     const pubRef = id => doc(db, 'coffee_roasts', checkedId(id));
     const draftRef = id => doc(db, 'coffee_roast_drafts', checkedId(id));
+    const historyRef = (id, kind) => {
+        if (!['public', 'draft'].includes(kind)) throw new Error('備份類型不正確');
+        return doc(db, kind === 'draft' ? 'coffee_draft_history' : 'coffee_publication_history', checkedId(id));
+    };
+    function archive(tx, id, kind, value, actor, action) {
+        if (!value) return;
+        const marker = historyRef(id, kind);
+        const version = uuid();
+        tx.set(marker, { version });
+        const record = kind === 'draft' ? value.payload : value;
+        tx.set(doc(marker, 'versions', version), {
+            record, action, archivedAt: serverTimestamp(), archivedBy: actor,
+            publicationRevision: kind === 'draft' ? value.basePublishedRevision : publishedRevision(value)
+        });
+    }
+    async function historyIds() {
+        await authenticate();
+        const markers = await Promise.all(['coffee_publication_history','coffee_draft_history']
+            .map(name => getDocs(collection(db, name))));
+        return [...new Set(markers.flatMap(s => s.docs.map(item => item.id)))].sort();
+    }
+    async function history(id, kind, cursor = null) {
+        await authenticate();
+        const versions = collection(historyRef(id, kind), 'versions');
+        const page = await getDocs(query(versions, orderBy('archivedAt','desc'),
+            ...(cursor ? [api.startAfter(cursor)] : []), limit(10)));
+        return { items: page.docs.map(s => ({ ...s.data(), version: s.id })),
+            next: page.size === 10 ? page.docs.at(-1) : null };
+    }
+    async function restore(id, kind, version, expected) {
+        await authenticate();
+        const snapshot = await getDoc(doc(historyRef(id, kind), 'versions', checkedId(version)));
+        if (!snapshot.exists()) throw new Error('找不到指定備份');
+        return save(id, { ...snapshot.data().record, id }, expected, 'restore');
+    }
     function checkedId(id) {
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(id)) throw new Error('批次 ID 格式不正確');
         return id;
@@ -40,6 +75,7 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const [publishedSnapshot, draftSnapshot] = await Promise.all([tx.get(pubRef(id)), tx.get(draftRef(id))]);
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
+            archive(tx, id, 'draft', draft, actor, source === 'restore' ? 'restore' : 'edit');
             tx.set(draftRef(id), {
                 payload, publishedPayload: draft?.publishedPayload || (published ? preparePayload(published) : {}),
                 status: 'draft', source, draftVersion: uuid(),
@@ -74,9 +110,7 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const snapshot = buildPublicSnapshot(draft.payload, review, {
                 id, publicationRevision: revision, publishedAt: serverTimestamp(), publishedBy: actor, sourceDraftVersion: draft.draftVersion
             });
-            if (published) tx.set(doc(db, 'coffee_publication_history', id, 'versions', uuid()), {
-                record: published, publicationRevision: publishedRevision(published), archivedAt: serverTimestamp(), archivedBy: actor
-            });
+            archive(tx, id, 'public', published, actor, 'publish');
             tx.set(pubRef(id), snapshot);
             tx.set(draftRef(id), { ...draft, status: 'published', payload: draft.payload, publishedPayload: draft.payload,
                 draftVersion: uuid(), basePublishedRevision: revision, lastPublishedVersion: draft.draftVersion,
@@ -91,6 +125,7 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
             if (!draft || draft.status !== 'draft') throw new Error('沒有待捨棄的草稿');
+            archive(tx, id, 'draft', draft, actor, 'discard');
             if (!published) tx.delete(draftRef(id));
             else tx.set(draftRef(id), { ...draft, status: 'published', payload: draft.publishedPayload || preparePayload(published),
                 draftVersion: uuid(), basePublishedRevision: publishedRevision(published), updatedAt: serverTimestamp(), updatedBy: actor });
@@ -101,21 +136,23 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
         await authenticate();
         const versions = await getDocs(query(collection(db, 'coffee_publication_history', checkedId(id), 'versions'), orderBy('archivedAt', 'desc'), limit(1)));
         if (versions.empty) throw new Error('還沒有可還原的上一版');
-        return save(id, versions.docs[0].data().record, expected, 'restore');
+        return restore(id, 'public', versions.docs[0].id, expected);
     }
     async function remove(id, expected) {
         const actor = await authenticate();
         await runTransaction(db, async tx => {
             const [publishedSnapshot, draftSnapshot] = await Promise.all([tx.get(pubRef(id)), tx.get(draftRef(id))]);
             checkVersion(data(publishedSnapshot), data(draftSnapshot), expected);
-            if (publishedSnapshot.exists()) tx.set(doc(db, 'coffee_publication_history', id, 'versions', uuid()), {
-                record: publishedSnapshot.data(), publicationRevision: publishedRevision(publishedSnapshot.data()),
-                archivedAt: serverTimestamp(), archivedBy: actor
-            });
-            tx.delete(pubRef(id));
-            if (draftSnapshot.exists()) tx.delete(draftRef(id));
+            if (publishedSnapshot.exists()) {
+                archive(tx, id, 'public', publishedSnapshot.data(), actor, 'remove');
+                tx.delete(pubRef(id));
+            }
+            if (draftSnapshot.exists()) {
+                archive(tx, id, 'draft', draftSnapshot.data(), actor, 'remove');
+                tx.delete(draftRef(id));
+            }
         });
     }
-    return { read, list, save, publish, discard, restorePrevious, remove,
+    return { read, list, save, publish, discard, restorePrevious, remove, historyIds, history, restore,
         newContext: () => ({ version: null, publishedExists: false, publishedRevision: 0 }) };
 }

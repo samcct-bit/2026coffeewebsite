@@ -116,19 +116,127 @@ test('13 字包含全型頓號可發布，第 14 字不能發布', async () => {
     draft = await service.save(draft.id, { ...draft, flavorTop: exact + '丙' }, draft._workspace, 'manual');
     await assert.rejects(service.publish(draft.id, draft._workspace, review), /13 字/);
 });
-test('即使手動組交易，也不能發布與已審草稿不同的風味', async () => {
-    const draft = await service.save('flow-forged', roast, service.newContext(), 'manual');
+
+test('手動發布交易不得增刪或替換草稿的公開欄位', async () => {
+    const id = 'flow-forged';
+    const payload = { ...roast, origin: '台灣', chargeTemp: 190 };
+    const draft = await service.save(id, payload, service.newContext());
     const { buildPublicSnapshot } = await import(pathToFileURL(path.resolve('js/publication_model.js')).href);
-    const snapshot = buildPublicSnapshot(draft, review, { id: draft.id, publicationRevision: 1, publishedAt: serverTimestamp(),
+    const snapshot = buildPublicSnapshot(payload, review, { id, publicationRevision: 1, publishedAt: serverTimestamp(),
         publishedBy: 'coffee-site-admin', sourceDraftVersion: draft._workspace.version });
-    snapshot.flavorTop = '未審核替換';
-    const batch = api.writeBatch(adminDb);
-    batch.set(doc(adminDb, 'coffee_roasts', draft.id), snapshot);
-    batch.update(doc(adminDb, 'coffee_roast_drafts', draft.id), {
-        status: 'published', lastPublishedVersion: draft._workspace.version, basePublishedRevision: 1,
-        review: snapshot.publicationReview, updatedAt: serverTimestamp(), updatedBy: 'coffee-site-admin'
+    function commit(candidate) {
+        const batch = api.writeBatch(adminDb);
+        batch.set(doc(adminDb, 'coffee_roasts', id), candidate);
+        batch.update(doc(adminDb, 'coffee_roast_drafts', id), {
+            status: 'published', lastPublishedVersion: draft._workspace.version, basePublishedRevision: 1,
+            review: snapshot.publicationReview, updatedAt: serverTimestamp(), updatedBy: 'coffee-site-admin'
+        });
+        return batch.commit();
+    }
+    const { origin, ...missing } = snapshot;
+    await assertFails(commit(missing));
+    for (const change of [{ flavorTop: '替換' }, { chargeTemp: 200 }, { imageUrl: '新增' }, { cuppingScore: 86 }]) {
+        await assertFails(commit({ ...snapshot, ...change }));
+    }
+    assert.equal((await getDoc(doc(publicDb, 'coffee_roasts', id))).exists(), false);
+    assert.equal((await service.read(id))._workspace.hasDraft, true);
+    await assertSucceeds(commit(snapshot));
+    const current = await service.read(id);
+    const revised = await service.save(id,{...current,flavorMid:'花蜜'},current._workspace);
+    const next = api.writeBatch(adminDb);
+    next.set(doc(adminDb,'coffee_roasts',id),{...snapshot,publicationRevision:2,
+        sourceDraftVersion:revised._workspace.version,flavorMid:'花蜜'});
+    next.update(doc(adminDb,'coffee_roast_drafts',id),{
+        status:'published',lastPublishedVersion:revised._workspace.version,basePublishedRevision:2,
+        review:snapshot.publicationReview,updatedAt:serverTimestamp(),updatedBy:'coffee-site-admin'
     });
-    await assertFails(batch.commit());
-    assert.equal((await getDoc(doc(publicDb, 'coffee_roasts', draft.id))).exists(), false);
-    assert.equal((await service.read(draft.id))._workspace.hasDraft, true);
+    await assertFails(next.commit());
+    assert.equal((await service.read(id))._workspace.publishedRevision,1);
+    await service.publish(id,revised._workspace,review);
+});
+
+test('公開刪除必須同步建立正確封存，不能重用舊版本', async () => {
+    const id = 'flow-delete';
+    const current = await seed(id);
+    const ref = doc(adminDb, 'coffee_roasts', id);
+    const marker = doc(adminDb, 'coffee_publication_history', id);
+    const versions = collection(marker, 'versions');
+    const archive = { record: roast, publicationRevision: 0, archivedAt: serverTimestamp(), archivedBy: 'coffee-site-admin' };
+    await setDoc(doc(versions, 'old'), archive);
+    for (const version of ['old', 'missing', 'invalid']) {
+        const batch = api.writeBatch(adminDb);
+        batch.set(marker, { version });
+        if (version === 'invalid') batch.set(doc(versions, version), { ...archive, record: { ...roast, beanName: '錯誤' } });
+        batch.delete(ref);
+        await assertFails(batch.commit());
+    }
+    await service.remove(id, current._workspace);
+    assert.equal((await getDoc(ref)).exists(), false);
+    const history = await getDocs(versions);
+    assert.equal(history.size, 2);
+    assert.deepEqual(history.docs.find(item => item.id !== 'old').data().record, roast);
+    await seed(id);
+    await assertFails(deleteDoc(ref));
+});
+
+test('已移除批次可分別復原公開版和含照片的私有草稿，版本競爭會停止', async () => {
+    const id = 'removed-batch';
+    const old = await seed(id);
+    const photo = {dataUrl:'data:image/jpeg;base64,AA=='};
+    const draft = await service.save(id, {...old, flavorTop:'草稿花香', rorPhotoEvidence:photo,
+        rorDatapoints:[{timeS:15,ror:5}], timelineActions:[{timeS:15,fire:4}]},old._workspace);
+    await service.remove(id,draft._workspace);
+    assert.equal(await service.read(id),null);
+    assert.ok((await service.historyIds()).includes(id));
+    const pub = (await service.history(id,'public')).items[0];
+    const backup = (await service.history(id,'draft')).items[0];
+    assert.equal(backup.action,'remove');
+    const recovered = await service.restore(id,'draft',backup.version,service.newContext());
+    assert.deepEqual(recovered.rorPhotoEvidence,photo);
+    assert.equal(recovered.rorDatapoints[0].ror,5);
+    assert.equal(recovered.timelineActions[0].fire,4);
+    assert.equal(recovered._workspace.hasDraft,true);
+    await assert.rejects(service.restore(id,'public',pub.version,service.newContext()),/其他分頁/);
+    const older = await service.restore(id,'public',pub.version,recovered._workspace);
+    assert.equal(older.flavorTop,roast.flavorTop);
+    assert.equal((await getDoc(doc(publicDb,'coffee_roasts',id))).exists(),false);
+    assert.equal((await service.history(id,'draft')).items[0].action,'restore');
+    await assert.rejects(service.restore(id,'draft','missing',older._workspace),/找不到/);
+    await service.publish(id,older._workspace,review);
+    assert.equal((await getDoc(doc(publicDb,'coffee_roasts',id))).data().flavorTop,roast.flavorTop);
+});
+
+test('私有備份不可竄改或重用，缺少備份的直接刪改一律失敗', async () => {
+    const id = 'backup-lock';
+    const first = await service.save(id,roast,service.newContext());
+    const ref = doc(adminDb,'coffee_roast_drafts',id);
+    await assertFails(deleteDoc(ref));
+    await assertFails(updateDoc(ref,{'payload.beanName':'無備份',draftVersion:crypto.randomUUID(),updatedAt:serverTimestamp()}));
+    assert.equal((await service.read(id)).beanName,roast.beanName);
+    await service.discard(id,first._workspace);
+    const backup = (await service.history(id,'draft')).items[0];
+    const path = 'coffee_draft_history/'+id+'/versions/'+backup.version;
+    for (const db of [publicDb,env.authenticatedContext('other',claims).firestore(),
+        env.authenticatedContext('coffee-site-admin',{...claims,coffeeSessionExpiresAt:now-1}).firestore()]) {
+        await assertFails(getDoc(doc(db,path)));
+        await assertFails(getDocs(collection(db,'coffee_draft_history')));
+        await assertFails(getDocs(collection(db,'coffee_publication_history')));
+    }
+    await assertFails(deleteDoc(doc(adminDb,path)));
+    await assertFails(updateDoc(doc(adminDb,path),{action:'remove'}));
+    const active = await service.restore(id,'draft',backup.version,service.newContext());
+    await assertFails(deleteDoc(ref));
+    const forged = api.writeBatch(adminDb);
+    forged.set(doc(adminDb,'coffee_draft_history',id),{version:'forged'});
+    forged.set(doc(adminDb,'coffee_draft_history',id,'versions','forged'),{
+        record:{...roast,beanName:'錯誤備份'},publicationRevision:0,action:'remove',
+        archivedAt:serverTimestamp(),archivedBy:'coffee-site-admin'
+    });
+    forged.delete(ref);
+    await assertFails(forged.commit());
+    assert.equal((await service.read(id)).beanName,roast.beanName);
+    for(let i=0,row=active;i<10;i++) row=await service.save(id,{...row,beanName:'版本'+i},row._workspace);
+    const page=await service.history(id,'draft');
+    assert.equal(page.items.length,10);
+    assert.equal((await service.history(id,'draft',page.next)).items[0].version,backup.version);
 });

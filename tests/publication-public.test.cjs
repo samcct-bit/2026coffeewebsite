@@ -134,10 +134,14 @@ test('unknown/missing IDs never select another record or query by name; known st
         assert.match(p.el('header-bean-title').textContent, /尚未發布或找不到/);
         assert.ok(p.calls.every(call => Array.isArray(call)));
     }
-    for (const id of ['mozart', 'roast_003']) {
+    const removed = 'roast_1785567096800';
+    assert.doesNotMatch((await page('index.html', [])).cards(), /id=roast_1785567096800/);
+    assert.equal((await page('bean.html', [], '?id='+removed)).el('bean-detail').classList.contains('hidden'), true);
+    assert.equal((await page('bean.html', [], '?id=roast_003')).el('bean-detail').classList.contains('hidden'), true);
+    for (const id of ['mozart', 'dasaya']) {
         const p = await page('bean.html', [], '?id=' + id);
         assert.equal(p.el('bean-detail').classList.contains('hidden'), false);
-        assert.match(p.el('header-bean-title').innerText, /莫札特/);
+        assert.match(p.el('header-bean-title').innerText, /莫札特|紫風鈴/);
     }
 });
 

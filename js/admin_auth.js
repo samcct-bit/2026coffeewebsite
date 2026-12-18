@@ -59,6 +59,7 @@ export async function mountAdminUI(onAuthenticated) {
         try { if (user) { claims = (await user.getIdTokenResult()).claims; allowed = validClaims(claims); } } catch { /* 閉鎖處理 */ }
         if (overlay) overlay.style.display = allowed ? 'none' : 'flex';
         logoutButton.hidden = !allowed;
+        if (!allowed) window.dispatchEvent(new Event('coffee-logout'));
         if (allowed) {
             expirationTimer = setTimeout(() => logout().catch(() => { if (overlay) overlay.style.display = 'flex'; }), Math.max(0, claims.coffeeSessionExpiresAt * 1000 - Date.now()));
             if (onAuthenticated) onAuthenticated();

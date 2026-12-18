@@ -128,7 +128,8 @@
             let record=null;
             if(beanId){
                 try{const ds=await getDoc(doc(db,"coffee_roasts",beanId));if(ds.exists()){record={...ds.data(),id:ds.id}}}catch(e){console.warn(e)}
-                if(!record)record=fallbackDatabase.find(r=>r.id===(beanId==='roast_003'?'mozart':beanId));
+                if(!record && !beanId.startsWith('roast_'))
+                    record=fallbackDatabase.find(r=>r.id===beanId);
             }
             if(!record){
                 document.title='豆款尚未發布或找不到 · 金成淬';

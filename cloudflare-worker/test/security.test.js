@@ -91,17 +91,15 @@ test('valid admin AI request is constrained before upstream call', async () => {
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
     } finally { globalThis.fetch = original; }
 });
-test('delete is scoped to one document and forwards user token, not a service account', async () => {
-    for (const id of ['../other', 'x/y', '%2e%2e', 'x?key=bad', 'x#fragment', '', null]) assert.throws(() => documentId(id));
+test('legacy delete endpoint cannot bypass archival', async () => {
     const original = globalThis.fetch;
     const idToken = await token();
-    globalThis.fetch = async (url, options) => {
-        assert.match(url, /\/documents\/coffee_roasts\/roast_123$/);
-        assert.equal(options.headers.Authorization, `Bearer ${idToken}`);
-        return new Response(null, { status: 204 });
-    };
-    try { assert.equal((await worker.fetch(request('/delete-record', { documentId: 'roast_123' }, idToken), env)).status, 200); }
-    finally { globalThis.fetch = original; }
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw Error('unexpected fetch'); };
+    try {
+        assert.equal((await worker.fetch(request('/delete-record', { documentId: 'roast_123' }, idToken), env)).status, 410);
+        assert.equal(calls, 0);
+    } finally { globalThis.fetch = original; }
 });
 test('unknown routes/origins and oversize or malformed bodies are rejected', async () => {
     assert.equal((await worker.fetch(request('/unknown', {}), env)).status, 404);

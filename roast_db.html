@@ -319,6 +319,7 @@
                 </div>
 
                 <a href="./roast_live.html" class="block rounded-xl bg-brass-gold text-obsidian text-center font-bold p-3 mb-3">快速記一鍋 · 待送清單</a>
+                <button type="button" id="open-recovery" class="rounded-xl border border-brass-gold text-brass-gold p-2 mb-3">歷史備份與復原</button>
                 <!-- 烘焙紀錄滾動列表 -->
                 <div class="flex-grow overflow-y-auto space-y-3 pr-1" id="records-list">
                     <!-- 經由 JS 動態渲染 -->
@@ -465,6 +466,7 @@
         import { initialId, previewImport, insertDrafts } from './js/import_guard.js';
         import { photoEvidence } from './js/quick.js';
         import { publicationStore } from './js/publication_store.js';
+        import { mountRecovery } from './js/recovery.js';
         import { renderPublicationPanel } from './js/publication_panel.js';
 
         // Firebase 與管理員驗證統一由 publication_store 共用設定初始化。
@@ -4461,6 +4463,11 @@
             showRecordDetail(initialId(roastingDatabase, requested));
         }
         window.refreshCoffeeWorkspace = refreshCoffeeWorkspace;
+        mountRecovery(document.getElementById('open-recovery'), publicationStore, () => roastingDatabase, workspaceChanged);
+        window.addEventListener('coffee-logout', () => {
+            roastingDatabase = [];
+            showRecordDetail(null, '請登入管理員');
+        });
         refreshCoffeeWorkspace();
         async function workspaceChanged(record, message) {
             await refreshCoffeeWorkspace(record?.id);
@@ -5117,7 +5124,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
         async function deleteRecordById(targetId) {
             const rec = targetId ? roastingDatabase.find(r => r.id === targetId) : selectedRecord;
             if (!rec) return;
-            if (!confirm('確定移除「' + (rec.beanName || '此筆') + '」及其草稿？公開版會下架，既有發布歷史仍保留在管理員區。')) return;
+            if (!confirm('確定移除「' + (rec.beanName || '此筆') + '」及其草稿？公開版與草稿會先封存，可從「歷史備份與復原」找回。')) return;
             try {
                 await publicationStore.remove(rec.id, rec._workspace);
                 await refreshCoffeeWorkspace();
