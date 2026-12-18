@@ -12,10 +12,10 @@ const mocks = {
     'firebase-firestore.js': `
         const docs = ${JSON.stringify(records)}.map(r => ({id:r.id, data:()=>r, exists:()=>true}));
         export function getFirestore(){}
-        export function collection(_,name){if(name!=='coffee_roasts') throw Error(name)}
+        export function collection(_,name){if(!['coffee_roasts','coffee_catalogue'].includes(name)) throw Error(name);return name}
         export function doc(db,name,id){collection(db,name);return id}
-        export const getDocs=async()=>({docs,forEach:fn=>docs.forEach(fn)});
-        export const getDoc=async id=>docs.find(d=>d.id===id), getDocFromServer=getDoc;`,
+        export const getDocs=async name=>name==='coffee_catalogue'?{docs:[],forEach(){}}:{docs,forEach:fn=>docs.forEach(fn)};
+        export const getDoc=async id=>docs.find(d=>d.id===id)||{exists:()=>false}, getDocFromServer=getDoc;`,
     'ai_engine.js': '',
     'admin_auth.js': `export function login(){} export async function getAdminToken(){}
         export async function mountAdminUI(init){document.getElementById('password-overlay').style.display='none';await init()}`,

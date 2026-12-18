@@ -15,10 +15,10 @@ const fixture = {
     sensoryProfile: {method: 'solo', status: 'repeated', flavor: '測試風味', mouthfeel: '測試口感', aftertaste: '測試餘韻', dates: ['2026-10-20', '2026-10-23']}
 };
 const fakeFirebase = `const record=${JSON.stringify(fixture)};
-export const getFirestore=()=>({}); export const collection=()=>null;
+export const getFirestore=()=>({}); export const collection=(_,name)=>name;
 export const doc=(_,collection,id)=>id;
 export const getDoc=async id=>({exists:()=>id===record.id,data:()=>record,id});
-export const getDocs=async()=>({forEach:fn=>fn({id:record.id,data:()=>record})});`;
+export const getDocs=async name=>({forEach:fn=>name==='coffee_roasts'&&fn({id:record.id,data:()=>record})});`;
 const server = http.createServer(async (req, res) => {
     try {
         const requested = new URL(req.url, 'http://local').pathname;

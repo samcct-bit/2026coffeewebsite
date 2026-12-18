@@ -201,3 +201,8 @@ article p{margin-top:-2px}
 article dl{flex:1;align-content:start}
 article:has(h3 a:focus-visible){outline:2px solid var(--gold)}
 @media(max-width:730px){article h3{min-height:0}}
+.batch-history{margin-top:14px;font-size:14px}
+.batch-history div{max-height:230px;overflow:auto}
+.batch-history a{display:block;padding:12px 0;border-bottom:1px solid var(--line)}
+.batch-history small{letter-spacing:.3px;font:12px system-ui;color:#c8bdae}
+.batch-history summary{padding:6px 0}

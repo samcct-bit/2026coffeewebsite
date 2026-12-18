@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./css/public-site.css?v=20261213">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&amp;display=swap">
     <script src="./js/safe_dom.js"></script>
-    <script src="./js/selection.js?v=20261213"></script>
+    <script src="./js/selection.js?v=20261214"></script>
     <script src="./js/ai_engine.js?v=20261017-publication-v9"></script>
 </head>
 <body id="top">
@@ -62,6 +62,7 @@
 <a href="./roast_db.html">烘焙資料庫</a><a href="./roast_live.html">快速記一鍋</a><a href="./label.html">標籤工具</a><a href="./cupping.html">單人杯測</a></details>
 <a href="#top">回到頂端 ↑</a></footer>
     <script type="module">
+        import { combineCatalogue, groupRecords, settingsMap } from './js/catalogue.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
         import { getFirestore, collection, getDocs } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
@@ -335,49 +336,6 @@
             }
         ];
 
-        function normalizeHomepageBeanName(value) {
-            return String(value || '')
-                .replace(/#\d+/g, '')
-                .replace(/[A-Za-z]+-B\d+/g, '')
-                .replace(/\(.*?\)/g, '')
-                .replace(/（.*?）/g, '')
-                .replace(/_+/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim()
-                .toLowerCase();
-        }
-
-        function isManagedPublication(data) {
-            return Number.isInteger(data.publicationRevision) && data.publicationRevision >= 1;
-        }
-
-        function comparePublicBatches(a, b) {
-            const am = isManagedPublication(a.data), bm = isManagedPublication(b.data);
-            if (am !== bm) return am ? -1 : 1;
-            if (am) {
-                // Firestore Timestamp 的奈秒也參與排序；不以 AI 評分打破發布時間順序。
-                const at = a.data.publishedAt, bt = b.data.publishedAt;
-                return (bt?.seconds || 0) - (at?.seconds || 0)
-                    || (bt?.nanoseconds || 0) - (at?.nanoseconds || 0)
-                    || b.id.localeCompare(a.id);
-            }
-            return b.rorQualityScore - a.rorQualityScore
-                || Number(b.isOptimized) - Number(a.isOptimized)
-                || b.cuppingScore - a.cuppingScore
-                || b.roastDate.localeCompare(a.roastDate)
-                || b.id.localeCompare(a.id);
-        }
-
-        // 腳本啟動時立即對基礎資料庫進行豆名去重，防止首頁加載時數字閃爍
-        const initSeen = new Set();
-        coffeeDatabase = coffeeDatabase.filter(b => {
-            const k = normalizeHomepageBeanName(b.name);
-            if (initSeen.has(k)) return false;
-            initSeen.add(k);
-            return true;
-        });
-
-        // 過濾狀態
         const filters = {origin:'all',roast:'all',flavor:'',q:'',sort:'default',limit:6};
 
         function renderGrid() {
@@ -390,10 +348,15 @@
                 card.className = 'bean-card-wrapper';
                 const labels = bean.soloStatus ? ['風味','口感','餘韻'] : ['初韻','中調','尾韻'];
                 const href = e(SafeDOM.safeURL(bean.url,window.location.href) || '#');
+                const history = bean.batches?.length > 1 ? `<details class="batch-history">
+                    <summary>同款烘焙紀錄（${bean.batches.length} 批）</summary>
+                    <div>${bean.batches.map((b,i)=>`<a href="./bean.html?id=${encodeURIComponent(b.id)}">
+                        ${e(b.roastDate||'未註日期')} · ${e(b.roastLevel||b.roast||'未註焙度')} · ${b.id===bean.id?'代表批次':'第 '+(bean.batches.length-i)+' 批'}
+                        <small>${e(b.id)}</small></a>`).join('')}</div></details>` : '';
                 card.innerHTML = `
                 <article class="glass-card">
                     <div class="art ${e(bean.art)}" aria-hidden="true"></div>
-                    <div class="meta">${e(bean.region)}<span>${e(bean.roast)}</span></div>
+                    <div class="meta">${bean.rank ? '★ 精選 '+bean.rank+' · ':''}${e(bean.region)}<span>${e(bean.roast)}</span></div>
                     <h3><a href="${href}">${e(bean.title || bean.name)}</a></h3>
                     <p>${[bean.process,bean.altitude].filter(x=>x && x!=='未提供').map(e).join('　/　') || '尚無處理法與海拔資料'}</p>
                     <div class="notes">${e(bean.notes || (bean.variety && bean.variety!=='未提供' ? bean.variety : '風味筆記'))}</div>
@@ -402,6 +365,7 @@
                         <span>${e(bean.soloStatus||bean.sensoryBasis||'風味參考')}</span>
                     </div>
                     <div class="provenance">${e(bean.origin)} · ${e(bean.englishName)}${bean.notes || bean.variety==='未提供' ? ' · '+e(bean.variety) : ''}</div>
+                    ${history}
                     <a class="details" href="${href}" aria-label="查看風味筆記與沖煮指南">風味筆記與沖煮指南 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20m-7-7 7 7-7 7"/></svg></a>
                 </article>`;
                 grid.appendChild(card);
@@ -426,125 +390,34 @@
             el('body-display').innerText = '注水 '+(water-bloom-extract)+' g，中心注水';
         }
 
-        function parseRORDataForHome(data) {
-            if (Array.isArray(data.rorDatapoints)) return data.rorDatapoints;
-            if (!data.rorDatapointsJson) return [];
-            try {
-                const parsed = JSON.parse(data.rorDatapointsJson);
-                return Array.isArray(parsed) ? parsed : [];
-            } catch {
-                return [];
-            }
-        }
-
         document.addEventListener('DOMContentLoaded', async () => {
             setFilterControls();
             document.getElementById('powder-input').oninput = calculateBrewing;
             document.getElementById('roast-select').onchange = calculateBrewing;
             calculateBrewing();
-            // 有雲端批次 ID 的豆款只由公開集合提供，避免下架後被內建清單重新顯示。
-            const catalogue = coffeeDatabase;
-            coffeeDatabase = catalogue.filter(bean => !bean.id.startsWith('roast_'));
-            renderGrid();
-
-            // 從 Cloud Firestore 動態抓取最新烘焙紀錄並合併顯示
+            const classics = coffeeDatabase.map(b=>({...b,beanName:b.name}));
+            coffeeDatabase = [];
             try {
-                // 發布時間是新快照的排序依據，也納入未填烘焙日的發布紀錄。
-                const q = collection(db, "coffee_roasts");
-                const querySnapshot = await getDocs(q);
-                // 按「產區 + 處理法 + 豆名」進行分組，篩選出最新且同日最佳 ROR 曲線之代表批次
-                const groupedMap = new Map();
-
-                querySnapshot.forEach(docSnap => {
-                    const data = docSnap.data();
-                    const recId = docSnap.id;
-                    const bName = data.beanName ? data.beanName.trim() : "";
-
-                    // 嚴格過濾無效、空字串、未命名紀錄以及失速/瑕疵對比檔
-                    if (!bName || bName.includes("未命名") || bName === "精品熟豆" || bName === "未命名紀錄" || bName.includes("失速") || bName.includes("對比檔") || bName.includes("Baked") || bName.includes("Failed") || (data.status && data.status.includes("Failed"))) return;
-
-                    let cleanNameKey = bName.replace(/#\d+/g, "").replace(/[A-Za-z]+-B\d+/g, "").replace(/\(.*?\)/g, "").replace(/（.*?）/g, "").replace(/_+/g, " ").trim();
-                    // 強制過濾未閉合或奇怪的括號
-                    cleanNameKey = cleanNameKey.replace(/[(（][^()（）]*[)）]?/g, "").trim();
-                    // 批次尾碼移除後，統一多餘空白，避免同一豆款被拆成多張卡片
-                    cleanNameKey = cleanNameKey.replace(/\s+/g, " ").trim();
-
-                    // 針對知名豆款進行統一正規化，避免因命名差異產生重複卡片
-                    if (bName.includes("蕭邦") || bName.includes("Chopin")) {
-                        cleanNameKey = "哥斯大黎加 蕭邦";
-                    } else if (bName.includes("莫札特") || bName.includes("Mozart")) {
-                        cleanNameKey = "哥斯大黎加 莫札特";
-                    } else if (bName.includes("瑪格麗特") || bName.includes("草莓")) {
-                        cleanNameKey = "哥倫比亞 瑪格麗特";
-                    } else if (bName.includes("紫風鈴")) {
-                        cleanNameKey = "紫風鈴";
-                    } else if (bName.includes("星星茉莉花")) {
-                        cleanNameKey = "瓜地馬拉 星星茉莉花";
-                    }
-
-                    const originKey = (data.origin || "").trim();
-                    const processKey = (data.process || "").trim();
-                    let groupKey = `${originKey}_${processKey}_${cleanNameKey}`.toLowerCase();
-                    
-                    // 針對強制正規化的豆款，直接使用名稱作為群組鍵，忽略產區與處理法的文字差異
-                    if (cleanNameKey === "哥斯大黎加 蕭邦" || cleanNameKey === "哥斯大黎加 莫札特" || cleanNameKey === "哥倫比亞 瑪格麗特" || cleanNameKey === "紫風鈴" || cleanNameKey === "瓜地馬拉 星星茉莉花") {
-                        groupKey = cleanNameKey.toLowerCase();
-                    }
-
-                    const recordObj = {
-                        id: recId,
-                        data: data,
-                        bName: bName,
-                        cleanNameKey: cleanNameKey,
-                        roastDate: data.roastDate || "",
-                        cuppingScore: parseFloat(data.cuppingScore) || 0,
-                        isOptimized: (data.status && data.status.includes("Optimized")) || bName.includes("優化"),
-                        rorQualityScore: window.GansingKimAI?.calculateRORQualityScore({
-                            rorPoints: parseRORDataForHome(data),
-                            dtr: data.dtrRatio || "",
-                            lossRatio: data.lossRatio || ""
-                        }) || 0
-                    };
-
-                    if (!groupedMap.has(groupKey)) {
-                        groupedMap.set(groupKey, [recordObj]);
-                    } else {
-                        groupedMap.get(groupKey).push(recordObj);
-                    }
-                });
-
-                const cloudRecords = [];
-                // 同名新發布快照可取代產區／處理法寫法不同的舊批次。
-                const managedNames = new Set([...groupedMap.values()].flat()
-                    .filter(r => isManagedPublication(r.data)).map(r => normalizeHomepageBeanName(r.cleanNameKey)));
-                const publicationGroups = new Map();
-                groupedMap.forEach((list, key) => {
-                    const name = normalizeHomepageBeanName(list[0].cleanNameKey);
-                    const mergedKey = managedNames.has(name) ? `published:${name}` : key;
-                    publicationGroups.set(mergedKey, [...(publicationGroups.get(mergedKey) || []), ...list]);
-                });
-                publicationGroups.forEach((batchList) => {
-                    // 新發布優先並依發布時間排序；舊版維持 ROR 等既有排序。
-                    batchList.sort(comparePublicBatches);
-
-                    const best = batchList[0];
-                    const data = best.data;
-                    const bName = best.bName;
-                    const recId = best.id;
-                    const managed = isManagedPublication(data);
-
-                    // 自動補充物理屬性 (處理法/海拔/品種)
-                    const {process, altitude, variety, flavorTop:top, flavorMid:mid, flavorBase:base} = data;
+                const [snapshot,settings] = await Promise.all(['coffee_roasts','coffee_catalogue'].map(name=>getDocs(collection(db,name))));
+                const records = [];
+                snapshot.forEach(row=>records.push({...row.data(),id:row.id,classic:false}));
+                const groups = groupRecords(combineCatalogue(records,classics),settingsMap(settings));
+                coffeeDatabase = groups.filter(g=>g.listed).map(group=>{
+                    const data = group.best;
+                    if(data.classic) return {...data,rank:group.rank,batches:group.batches};
+                    const recId = data.id;
+                    const managed = Number.isInteger(data.publicationRevision) && data.publicationRevision>0;
+                    const {process,altitude,variety,flavorTop:top,flavorMid:mid,flavorBase:base} = data;
                     const solo = managed && data.publicationReview?.sensoryBasis === 'cupped' && data.sensoryProfile?.method === 'solo'
                         && ['single', 'repeated'].includes(data.sensoryProfile.status)
                         && ['flavor', 'mouthfeel', 'aftertaste'].every(key => typeof data.sensoryProfile[key] === 'string' && data.sensoryProfile[key].trim() && [...data.sensoryProfile[key]].length <= 13)
                         ? data.sensoryProfile : null;
-                    cloudRecords.push({
+                    return {
                         id: recId,
                         managed,
                         sensoryBasis: managed ? ({reference: '風味參考・待杯測', cupped: '本批杯測確認'}[data.publicationReview?.sensoryBasis] || '') : '',
                         soloStatus: solo ? ({single: '本批單人實測', repeated: '本批單人複測'}[solo.status] || '') : '',
-                        name: best.cleanNameKey || bName,
+                        name: group.name,
                         englishName: data.nameEn || data.machine || "微批次",
                         roast: data.roastLevel || "未提供",
                         process: process || "未提供",
@@ -552,39 +425,16 @@
                         variety: variety || "未提供",
                         altitude: altitude || "未提供",
                         roastDate: data.roastDate || "",
-                        rorQualityScore: best.rorQualityScore,
+                        rank:group.rank, batches:group.batches,
                         flavors: solo ? [solo.flavor, solo.mouthfeel, solo.aftertaste] : [top, mid, base],
                         url: `./bean.html?id=${encodeURIComponent(recId)}`,
-                        featured: true
-                    });
+                    };
                 });
-
-                if (cloudRecords.length > 0) {
-                    // 保留原有配對順序；只有匹配到雲端紀錄才顯示該預留位置。
-                    const placeholders = new Set(catalogue.filter(bean => bean.id.startsWith('roast_')));
-                    coffeeDatabase = catalogue.slice();
-                    cloudRecords.forEach(cloudBean => {
-                        const cleanCloudKey = normalizeHomepageBeanName(cloudBean.name);
-                        if (!cleanCloudKey) return;
-                        const target = coffeeDatabase.find(localBean => {
-                            const cleanLocalKey = normalizeHomepageBeanName(localBean.name);
-                            return cleanLocalKey.includes(cleanCloudKey) || cleanCloudKey.includes(cleanLocalKey) || (localBean.id === cloudBean.id);
-                        });
-                        if (target) {
-                            if (target.managed && !cloudBean.managed) return;
-                            placeholders.delete(target);
-                            Object.assign(target, cloudBean);
-                        } else {
-                            coffeeDatabase.unshift(cloudBean);
-                        }
-                    });
-                    coffeeDatabase = coffeeDatabase.filter(bean => !placeholders.has(bean));
-                    renderGrid();
-                }
+                renderGrid();
                 document.getElementById('notice').hidden = true;
             } catch (err) {
-                document.getElementById('notice').textContent = '暫時無法更新，顯示備用豆單。';
-                console.warn("[-] Firestore 雲端連線失敗，維持離線模式渲染:", err);
+                document.getElementById('notice').textContent = '暫時無法確認上架狀態，請重新整理。';
+                console.warn("[-] Firestore 雲端連線失敗，暫停顯示豆單:", err);
             }
         });
 

@@ -240,3 +240,28 @@ test('私有備份不可竄改或重用，缺少備份的直接刪改一律失�
     assert.equal(page.items.length,10);
     assert.equal((await service.history(id,'draft',page.next)).items[0].version,backup.version);
 });
+
+test('豆單只有管理員可調整，不接受私有批次、不合法設定及過期分頁',async()=>{
+    const {createShelfStore,groupRecords}=await import('../js/catalogue.js');
+    const store=createShelfStore({db:adminDb,api,authenticate:async()=>true});
+    const batch=await seed('shelf-public');
+    const [g]=groupRecords([batch],await store.list());
+    const ref=doc(adminDb,'coffee_catalogue',g.key);
+    const value={listed:false,representative:batch.id,rank:1};
+    await store.save(g,value);
+    await assert.rejects(store.save(g,value),/已變更/);
+    await assert.rejects(store.save(g,{...value,representative:'other'}),/同款/);
+    const saved=(await getDoc(doc(publicDb,ref.path))).data();
+    assert.equal(saved.listed,false);
+    assert.equal((await getDoc(doc(publicDb,'coffee_roasts',batch.id))).data().beanName,roast.beanName);
+    const next={...value,version:2,updatedAt:serverTimestamp()};
+    for(const db of [publicDb,env.authenticatedContext('other',claims).firestore(),
+        env.authenticatedContext('coffee-site-admin',{...claims,coffeeSessionExpiresAt:now-1}).firestore()])
+        await assertFails(setDoc(doc(db,ref.path),next));
+    for(const bad of [{version:1},{rank:-1},{rank:7},{rank:1.5},{listed:1},{representative:'unknown'},{privateNotes:'不公開'}])
+        await assertFails(setDoc(ref,{...next,...bad}));
+    await assertFails(deleteDoc(ref));
+    const [again]=groupRecords([batch],await store.list());
+    await store.save(again,{listed:true,representative:'',rank:0});
+    assert.equal((await getDoc(ref)).data().version,2);
+});

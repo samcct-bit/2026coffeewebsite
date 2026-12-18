@@ -24,7 +24,7 @@ class Element {
     appendChild(child) { this.children.push(child); }
     querySelectorAll() { return []; }
 }
-async function page(file, records = [], search = '') {
+async function page(file, records = [], search = '', settings = []) {
     const html = read(file), elements = new Map(), callbacks = [], calls = [];
     for (const tag of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
         elements.set(tag[1], new Element(/class="[^"]*\bhidden\b/.test(tag[0])));
@@ -41,19 +41,24 @@ async function page(file, records = [], search = '') {
         window: { location: { search, href: 'https://coffee.test/' + file },
             GansingKimAI: { calculateRORQualityScore: ({ dtr }) => Number(dtr) || 0 } },
         initializeApp: () => ({}), getFirestore: () => ({}),
-        collection: (_, name) => { calls.push(name); assert.equal(name, 'coffee_roasts'); return name; },
-        doc: (_, name, id) => { calls.push([name, id]); assert.equal(name, 'coffee_roasts'); return id; },
-        getDocs: async () => ({ forEach: fn => records.forEach(r => fn({ id: r.id, data: () => r })) }),
-        getDoc: async id => ({ id, exists: () => records.some(r => r.id === id), data: () => records.find(r => r.id === id) }),
+        collection: (_, name) => { calls.push(name); assert.ok(['coffee_roasts','coffee_catalogue'].includes(name)); return name; },
+        doc: (_, name, id) => { calls.push([name, id]); assert.ok(['coffee_roasts','coffee_catalogue'].includes(name)); return {name,id}; },
+        getDocs: async name => ({ forEach: fn => (name==='coffee_roasts'?records:settings).forEach(r => fn({ id: r.id, data: () => r })) }),
+        getDoc: async ({name,id}) => {
+            const list=name==='coffee_roasts'?records:settings;
+            return {id,exists:()=>list.some(r=>r.id===id),data:()=>list.find(r=>r.id===id)};
+        },
         IntersectionObserver: class { observe() {} }
     });
     vm.runInContext(read('js/safe_dom.js'), context);
+    vm.runInContext(read('js/catalogue.js').replaceAll('export function','function'),context);
     vm.runInContext(read('js/classic_beans.js').replace('export const', 'const'), context);
     const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;\s*$/gm, '');
     vm.runInContext(module, context, { filename: file });
     for (const callback of callbacks) await callback();
     return { context, calls, el: id => document.getElementById(id),
-        cards: () => elements.get('coffee-grid').children.map(c => c.innerHTML).join('\n') };
+        history: () => elements.get('coffee-grid').children.map(c => c.innerHTML.match(/<details[\s\S]*?<\/details>/)?.[0]||'').join('\n'),
+        cards: () => elements.get('coffee-grid').children.map(c => c.innerHTML.replace(/<details[\s\S]*?<\/details>/g,'')).join('\n') };
 }
 const managed = (id, seconds, extra = {}) => ({ id, beanName: '哥斯大黎加 蕭邦',
     publicationRevision: 1, publishedAt: { seconds, nanoseconds: 0 },
@@ -71,6 +76,8 @@ test('managed publication beats legacy ROR; latest published Timestamp wins rega
         const cards = p.cards();
         assert.match(cards, /bean\.html\?id=latest/);
         assert.doesNotMatch(cards, /bean\.html\?id=(legacy|older)/);
+        assert.match(p.history(),/id=older/);
+        assert.match(p.history(),/id=legacy/);
         assert.match(cards, /高雅花香：人工保留/);
         assert.match(cards, /未提供/);
         assert.match(cards, /風味參考・待杯測/);
@@ -155,4 +162,25 @@ test('dynamic cards/story escape HTML and links encode IDs / reject script URLs'
     const detail = await page('bean.html', [rec], '?id=' + encodeURIComponent(rec.id));
     assert.match(detail.el('story-content').innerHTML, /&lt;img.*&quot;.*&#39;/);
     assert.equal(detail.el('btn-view-dashboard').href, '#');
+});
+
+test('指定代表批次與精選順位；下架隱藏所有批次、經典豆與直接連結',async()=>{
+    const records=[managed('old',1),managed('new',2)];
+    const settings=[{id:'g-哥斯大黎加 蕭邦',rank:2,listed:true,representative:'old'}];
+    const home=await page('index.html',records,'',settings);
+    assert.match(home.cards(),/精選 2/);
+    assert.match(home.cards(),/id=old/);
+    assert.doesNotMatch(home.cards(),/id=new/);
+    assert.match(home.history(),/id=new/);
+    settings[0].listed=false;
+    settings.push({id:'g-哥斯大黎加 莫札特',listed:false});
+    const hidden=await page('index.html',records,'',settings);
+    assert.doesNotMatch(hidden.cards()+hidden.history(),/id=(old|new|mozart)/);
+    for(const id of ['old','new','mozart']){
+        const detail=await page('bean.html',records,'?id='+id,settings);
+        assert.equal(detail.el('bean-detail').classList.contains('hidden'),true);
+    }
+    settings[0].listed=true;
+    const again=await page('index.html',[records[1]],'',settings);
+    assert.match(again.cards(),/id=new/);
 });

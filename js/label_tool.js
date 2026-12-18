@@ -1,4 +1,5 @@
 import { db } from './firebase_config.js';
+import { groupId, settingsMap } from './catalogue.js';
 import { getAdminToken, login, mountAdminUI } from './admin_auth.js';
 import { collection, doc, getDocs, getDocFromServer } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { LABEL_FIELDS, beanUrl, labelDefaults, labelProblems, qrGeometry, fingerprint, labelSnapshot } from './label_model.js';
@@ -173,9 +174,12 @@ async function reload() {
     invalidate(); records = []; await select(''); $('source-status').textContent = '正在讀取公開資料…';
     try {
         await getAdminToken();
-        const snapshot = await getDocs(collection(db, 'coffee_roasts'));
+        const [snapshot,shelf] = await Promise.all(['coffee_roasts','coffee_catalogue'].map(name=>getDocs(collection(db,name))));
+        const settings = settingsMap(shelf);
         if (version !== loadVersion) return;
-        records = snapshot.docs.map(item => ({ ...item.data(), id: item.id })).sort((a, b) => String(b.roastDate).localeCompare(String(a.roastDate)));
+        records = snapshot.docs.map(item => ({ ...item.data(), id: item.id }))
+            .filter(r=>settings.get(groupId(r))?.listed!==false)
+            .sort((a, b) => String(b.roastDate).localeCompare(String(a.roastDate)));
         filterOptions(selectedId); await select($('batch-select').value);
         if (selectedId && !records.some(item => item.id === selectedId)) $('source-status').textContent = '指定批次尚未發布或已下架，不能列印；請另選公開批次。';
     } catch { if (version === loadVersion) { records = []; filterOptions(''); await select(''); $('source-status').textContent = '無法載入公開資料，請確認登入與網路後重試；不使用離線資料列印。'; } }
@@ -184,7 +188,11 @@ async function verifyFresh() {
     const version = generation, current = record;
     if (!validate()) throw new Error('請先完成印前檢查');
     await getAdminToken();
-    const latest = await getDocFromServer(doc(db, 'coffee_roasts', current.id));
+    const [latest,shelf] = await Promise.all([getDocFromServer(doc(db,'coffee_roasts',current.id)),
+        getDocFromServer(doc(db,'coffee_catalogue',groupId(current)))]);
+    if (shelf.exists() && !shelf.data().listed) {
+        invalidate(); throw new Error('此豆款已下架，請重新載入。');
+    }
     if (version !== generation) throw new Error('設定已變更，請重新確認');
     if (!latest.exists() || await fingerprint({ ...latest.data(), id: latest.id }) !== sourceHash) {
         invalidate(); throw new Error('公開批次已更新或下架，請重新載入再核對；本次未送印。');

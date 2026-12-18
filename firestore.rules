@@ -151,6 +151,24 @@ service cloud.firestore {
           && first.form.grinder == second.form.grinder && first.form.grindSetting == second.form.grindSetting
           && first.form.doseG == second.form.doseG && first.form.vesselMl == second.form.vesselMl));
     }
+    // 豆單展示設定僅存公開資訊。
+    match /coffee_catalogue/{group} {
+      allow read: if true;
+      allow create: if isCoffeeAdmin() && validShelf(group, 1);
+      allow update: if isCoffeeAdmin() && validShelf(group, resource.data.version + 1);
+      allow delete: if false;
+    }
+    function validShelf(group, nextVersion) {
+      let data = request.resource.data;
+      return group.matches('^g-.{1,750}$')
+        && data.keys().hasOnly(['rank','listed','representative','updatedAt','version'])
+        && data.listed is bool && data.rank is int && data.rank >= 0 && data.rank <= 6
+        && data.version is int && data.version == nextVersion
+        && data.updatedAt == request.time && data.representative is string
+        && (data.representative == '' || (data.representative.matches('^[a-zA-Z0-9_-]{1,180}$')
+          && (data.representative in ['mozart','dasaya','worka','margarita','srima','gesha-a','kianjogu-aa1','baby-gesha','elida-gesha','kenya-aa','marias']
+          || exists(/databases/$(database)/documents/coffee_roasts/$(data.representative)))));
+    }
     match /coffee_roasts/{document} {
       // 任何人都可以讀取（公開豆單）
       allow read: if true;

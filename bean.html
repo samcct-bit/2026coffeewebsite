@@ -25,7 +25,7 @@
     <div id="specimen" aria-hidden="true"></div>
 </div></div>
 <main class="wrap">
-<div id="publication-empty" class="hidden panel">找不到這筆公開紀錄。<a href="./index.html#selection-portal">返回精品豆單</a></div>
+<div id="publication-empty" class="hidden panel">本批次已下架或找不到公開紀錄。<a href="./index.html#selection-portal">返回精品豆單</a></div>
 <div id="bean-detail" class="hidden">
   <div class="columns">
     <div class="panel">
@@ -64,6 +64,7 @@
     <script type="module">
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
         import { getFirestore, getDoc, doc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+        import { groupId } from './js/catalogue.js';
         import { classicBeansDatabase } from './js/classic_beans.js';
 
         const firebaseConfig = {apiKey:"AIza"+"SyC48oAqalT77SPpYVtCupYfV5hd6_ZrD2I",authDomain:"my-teaching-tools-01.firebaseapp.com",projectId:"my-teaching-tools-01",storageBucket:"my-teaching-tools-01.firebasestorage.app",messagingSenderId:"552535919921",appId:"1:552535919921:web:95b4c1288edbae9572b410"};
@@ -127,9 +128,15 @@
             const beanId=urlParams.get('id');
             let record=null;
             if(beanId){
-                try{const ds=await getDoc(doc(db,"coffee_roasts",beanId));if(ds.exists()){record={...ds.data(),id:ds.id}}}catch(e){console.warn(e)}
-                if(!record && !beanId.startsWith('roast_'))
-                    record=fallbackDatabase.find(r=>r.id===beanId);
+                try {
+                    const ds = await getDoc(doc(db,'coffee_roasts',beanId));
+                    const candidate = ds.exists() ? {...ds.data(),id:ds.id}
+                        : !beanId.startsWith('roast_') && fallbackDatabase.find(r=>r.id===beanId);
+                    if (candidate) {
+                        const shelf = await getDoc(doc(db,'coffee_catalogue',groupId(candidate)));
+                        if (!shelf.exists() || shelf.data().listed) record = candidate;
+                    }
+                } catch (error) { console.warn('無法確認公開狀態',error); }
             }
             if(!record){
                 document.title='豆款尚未發布或找不到 · 金成淬';

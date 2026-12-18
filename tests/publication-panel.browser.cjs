@@ -12,6 +12,7 @@ const fakeStore = [
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
     "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current()],read:async()=>current(),",
+    "shelf:{list:async()=>new Map(),save:async(g,changes)=>{window.shelfResult={key:g.key,...changes}}},",
     "historyIds:async()=>['deleted-id'],history:async()=>({items:[{version:'v1',archivedAt:new Date(),action:'remove',record:{beanName:'<b>已刪除</b>',roastDate:'2026-10-16'}}].map(x=>({...x,archivedAt:{toDate:()=>new Date()}}))}),",
     "restore:async(batch,kind,version)=>{window.recoveryArgs=[batch,kind,version];return current();},",
     "save:async(id,record,ctx,source)=>{check(ctx);draft={payload:preparePayload(record),publishedPayload:draft?.publishedPayload||preparePayload(pub),status:'draft',draftVersion:'test-version-'+(++seq),basePublishedRevision:pub.publicationRevision||0,source};window.publicationTest.operations.push('save');localStorage.setItem('lastDraftSave',JSON.stringify({payload:draft.payload,publicSnapshot:pub,source}));return current();},",
@@ -46,6 +47,15 @@ const server = http.createServer(async (req, res) => {
         page.on('dialog', dialog => dialog.accept());
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
+        await page.click('#open-shelf');
+        await page.fill('#shelf input','測試莊園');
+        await page.click('#shelf details:visible summary');
+        await page.selectOption('#shelf details:visible select[aria-label=上架狀態]','no');
+        await page.selectOption('#shelf details:visible select[aria-label=精選順位]','2');
+        await page.selectOption('#shelf details:visible select[aria-label=代表批次]','publication-ui-test');
+        await page.click('#shelf details:visible button');
+        assert.deepEqual(await page.evaluate(()=>window.shelfResult),{key:'g-測試莊園',listed:false,rank:2,representative:'publication-ui-test'});
+        await page.click('#shelf > button');
         await page.click('#open-recovery');
         await page.selectOption('#recovery select','deleted-id');
         await page.getByText('私有草稿歷史',{exact:true}).click();

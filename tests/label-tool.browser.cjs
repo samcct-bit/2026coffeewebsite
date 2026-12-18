@@ -10,8 +10,8 @@ export async function login(){} export async function mountAdminUI(callback){if(
 const firestore = `export const collection=(db,name)=>{window.labelReads.push(name);return name;};
 export const doc=(db,name,id)=>({name,id});
 const snap=record=>({id:record.id,exists:()=>true,data:()=>({...record})});
-export async function getDocs(){return {docs:window.labelRecords.map(snap)};}
-export async function getDocFromServer(ref){window.freshReads++;if(window.freshDelay)await new Promise(r=>setTimeout(r,window.freshDelay));return window.fixtureMissing?{exists:()=>false}:snap(window.labelRecords.find(r=>r.id===ref.id));}`;
+export async function getDocs(name){return name==='coffee_catalogue'?{forEach(){}}:{docs:window.labelRecords.map(snap)};}
+export async function getDocFromServer(ref){if(ref.name==='coffee_catalogue')return {exists:()=>!!window.offShelf,data:()=>({listed:false})};window.freshReads++;if(window.freshDelay)await new Promise(r=>setTimeout(r,window.freshDelay));return window.fixtureMissing?{exists:()=>false}:snap(window.labelRecords.find(r=>r.id===ref.id));}`;
 const fixture = { id: 'label_preview_only_20260801', beanName: '哥倫比亞 白岩莊園 爪哇日曬', nameEn: 'Colombia Peñas Blancas Java Natural',
     roastDate: '2026-08-01', process: '日曬', variety: '爪哇 Java', altitude: '1800m', roastLevel: '淺焙',
     flavorTop: '茉莉、藍莓、櫻桃', flavorMid: '葡萄、哈密瓜', flavorBase: '果甜、柔順回甘', publicationRevision: 2,
@@ -49,7 +49,7 @@ async function approve(page) { await page.locator('#reviewed').check(); await pa
         await page.locator('.label-qr path').waitFor();
         await approve(page);
         await page.waitForFunction(() => !document.getElementById('print').disabled);
-        assert.deepEqual(await page.evaluate(() => window.labelReads), ['coffee_roasts']);
+        assert.deepEqual(await page.evaluate(() => window.labelReads), ['coffee_roasts','coffee_catalogue']);
         assert.match(await page.locator('.label-basis').textContent(), /待杯測/);
         const size = await page.locator('.label').evaluate(node => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height }));
         assert.ok(Math.abs(size.width - 80 * 96 / 25.4) < .1); assert.ok(Math.abs(size.height - 50 * 96 / 25.4) < .1);
@@ -149,6 +149,12 @@ async function approve(page) { await page.locator('#reviewed').check(); await pa
         await page.locator('#reset').click(); await page.locator('#field-title').fill('<img src=x onerror="window.pwned=1">');
         assert.equal(await page.locator('.label-title img').count(), 0); assert.equal(await page.evaluate(() => window.pwned), undefined);
         await page.locator('#reset').click(); await approve(page);
+        await page.evaluate(() => window.offShelf=true);
+        await page.locator('#print').click();
+        await page.waitForFunction(() => document.getElementById('validation').textContent.includes('已下架'));
+        assert.equal(await page.evaluate(() => window.printCalls),1);
+        await page.evaluate(() => window.offShelf=false);
+        await approve(page);
         await page.evaluate(() => window.labelRecords[0].flavorTop = '新公開版本');
         await page.locator('#print').click();
         await page.waitForFunction(() => document.getElementById('validation').textContent.includes('公開批次已更新'));

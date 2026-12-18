@@ -103,10 +103,11 @@ window.CoffeeMenu = (() => {
             && (state.roast==='all'||b.roast===state.roast)
             && (!state.flavor || b.hits.has(state.flavor))
             && [b.title,b.region,b.country,b.origin,b.variety,b.process,b.name,b.englishName,...b.flavors].join(' ').toLowerCase().includes(state.q));
-        const featured = ['布穀鳥','Ndari Estate','木蘭花'];
-        const rank = b=>{const i=featured.findIndex(name=>b.name.includes(name));return !b.notes ? 4 : i<0?3:i;};
+        const rank = b=>b.rank || (b.notes ? 100 : 101);
         const day = b=>String(b.roastDate||'').replaceAll('.','-');
-        matches.sort(state.sort==='recent' ? (a,b)=>day(b).localeCompare(day(a)) : (a,b)=>rank(a)-rank(b));
+        const recent = b => b.batches?.[0]?.roastDate ? day(b.batches[0]) : day(b);
+        const newest = (a,b)=>recent(b).localeCompare(recent(a)) || a.id.localeCompare(b.id);
+        matches.sort(state.sort==='recent' ? newest : (a,b)=>rank(a)-rank(b) || newest(a,b));
         for(const button of el('flavors').querySelectorAll('button')) {
             const selected = button.dataset.flavor===state.flavor;
             button.classList.toggle('active',selected);
