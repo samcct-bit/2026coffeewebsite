@@ -2,3 +2,16 @@
 @media(max-width:760px){main{padding:0 16px 60px;margin-top:20px}.toolbar{align-items:flex-start;flex-direction:column}.workspace{grid-template-columns:minmax(0,1fr);gap:16px}.controls,.preview-panel{padding:16px}.preview-panel{position:static;grid-row:1}.preview-scroll{max-width:100%}h1{font-size:23px}}
 @page{size:80mm 50mm;margin:0}
 @media print{html,body{width:80mm;margin:0;padding:0;background:#fff}body>*{display:none!important}body:not(.print-blocked)>#print-root{display:block!important;width:80mm;margin:0;padding:0}#print-root .label{box-shadow:none;break-after:page;break-inside:avoid;page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact}#print-root .label:last-child{break-after:auto;page-break-after:auto}body.print-blocked>#print-block-message{display:block!important;width:74mm;margin:3mm;color:#000;font-size:9pt}}
+.label-head{position:relative}
+.label-brand{font-family:Georgia,"Microsoft JhengHei",serif;font-weight:700;letter-spacing:.18mm}
+.illustrated .label-title,.illustrated .label-brand{width:calc(100% - 13mm)}
+.illustrated .label-title{font-size:10pt;line-height:1.08;text-wrap:balance;word-break:keep-all}
+.label-mark{position:absolute;right:1.2mm;top:0;width:10.3mm;height:10.3mm}
+@media screen{
+  .preview-panel{color:#f9efdf;background:#1c1916;border-color:#564330}
+  .preview-panel .hint,.preview-heading span{color:#d4c5b3}
+  .preview-panel a,.preview-panel #art-status{color:#efc594}
+  .preview-panel input{accent-color:#d9ad75}
+  .preview-panel .warning{color:#ffba93;background:#342318}
+  .preview-heading h2{letter-spacing:.06em;font-family:Georgia,"Microsoft JhengHei",serif}
+}

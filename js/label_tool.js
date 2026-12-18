@@ -1,3 +1,4 @@
+import { flavorMark } from './flavor_marks.js';
 import { db } from './firebase_config.js';
 import { groupId, settingsMap } from './catalogue.js';
 import { getAdminToken, login, mountAdminUI } from './admin_auth.js';
@@ -71,6 +72,8 @@ function renderReview() {
 function render() {
     renderReview();
     const preview = $('preview'); preview.replaceChildren(); $('qr-status').textContent = '';
+    const status = $('art-status');
+    status.textContent = '';
     if (!record) { preview.append(el('p', '請先登入並選擇已發布批次。', 'hint')); validate(); return; }
     const label = el('article', undefined, 'label'); label.setAttribute('aria-label', '80 × 50 mm 標籤');
     const head = el('header', undefined, 'label-head');
@@ -100,15 +103,31 @@ function render() {
     right.append(fitted('div', '批次尾碼 ' + record.id.slice(-8) + ' · v' + (record.publicationRevision || 0), 'label-batch'));
     right.append(fitted('div', flavorBasis(), 'label-basis'));
     foot.append(left, right); label.append(head, body, foot); preview.append(label);
+    const {art, artName} = window.CoffeeMenu.describe({
+        name:'', flavors:[values.flavorTop, values.flavorMid, values.flavorBase]
+    });
+    if (!$('show-art').checked) status.textContent = '僅顯示品牌章';
+    else if (art === 'seal') status.textContent = '沒有對應的風味插畫，僅顯示品牌章。';
+    else {
+        head.classList.add('illustrated');
+        const title = titles.querySelector('.label-title');
+        if (exceedsBox(title)) {
+            head.classList.remove('illustrated');
+            status.textContent = '豆名較長，已保留完整欄寬並省略插畫。';
+        } else {
+            head.append(flavorMark(art));
+            status.textContent = '風味插畫 · ' + artName;
+        }
+    }
     $('edit-warning').hidden = !hasEdits();
     $('public-link').hidden = false; $('public-link').href = beanUrl(record.id);
-    requestAnimationFrame(validate);
+    validate();
 }
 function validate() {
     const problems = labelProblems(record, values, Number($('quantity').value));
     if (record) {
         const label = $('preview').querySelector('.label');
-        const overflow = label ? [...label.querySelectorAll('[data-fit]')].filter(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) : [];
+        const overflow = label ? [...label.querySelectorAll('[data-fit]')].filter(exceedsBox) : [];
         if (overflow.length) problems.push('文字超出版面，請縮短標籤文字或清空英文／海拔，不會自動裁切。');
         const logo = label?.querySelector('img');
         if (!logo?.complete || !logo.naturalWidth) problems.push('品牌章尚未成功載入');
@@ -224,6 +243,7 @@ function downloadBlob(blob, filename) {
 }
 $('download').addEventListener('click', () => action(async current => {
     const snapshot = labelSnapshot(current, values, sourceHash, Number($('dpi').value));
+    snapshot.illustration = $('preview').querySelector('.label-mark')?.dataset.motif || null;
     downloadBlob(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }), `label-${current.id}-v${current.publicationRevision || 0}.json`);
 }));
 $('download-png').addEventListener('click', () => action(async current => {
@@ -243,7 +263,10 @@ $('batch-select').addEventListener('change', event => {
 $('batch-search').addEventListener('input', () => filterOptions());
 $('reload').addEventListener('click', reload);
 $('reset').addEventListener('click', () => { if (record) { invalidate(); values = labelDefaults(record); fillFields(); render(); } });
-for (const id of ['quantity', 'dpi']) $(id).addEventListener('input', () => { invalidate(); render(); });
+function exceedsBox(node) {
+    return node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+}
+for (const id of ['quantity', 'dpi', 'show-art']) $(id).addEventListener('input', () => { invalidate(); render(); });
 for (const id of ['reviewed', 'calibrated']) $(id).addEventListener('change', validate);
 new MutationObserver(() => { $('tool').inert = !authorized(); if (!authorized()) invalidate(); validate(); }).observe($('password-overlay'), { attributes: true, attributeFilter: ['style'] });
 window.addEventListener('resize', validate);

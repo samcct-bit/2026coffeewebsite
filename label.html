@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>金成淬｜正式標籤工具 · 80 × 50 mm</title>
-<link rel="stylesheet" href="./css/label.css">
+<link rel="stylesheet" href="./css/label.css?v=botanical3">
 <script src="./js/vendor/qrcode-1.4.4.js" defer></script>
 <script src="./js/vendor/html-to-image-1.11.13.js" defer></script>
-<script type="module" src="./js/label_tool.js"></script>
+<script src="./js/selection.js?v=botanical3"></script>
+<script type="module" src="./js/label_tool.js?v=botanical3"></script>
 </head>
 <body class="print-blocked">
 <div id="password-overlay" role="dialog" aria-modal="true" aria-labelledby="login-title">
@@ -36,6 +37,8 @@
  </section>
  <section class="preview-panel" aria-label="列印預覽">
  <div class="preview-heading"><h2>實際比例預覽</h2><span>80 × 50 mm</span></div>
+ <label class="check"><input type="checkbox" id="show-art" checked>依風味加入黑白植物插畫</label>
+ <p class="hint" id="art-status" role="status"></p>
  <div class="preview-scroll"><div id="preview"></div></div>
  <p class="hint">畫面大小受螢幕縮放影響；印前會重新核對公開版本。QR 開啟此批次目前的豆款頁，並非固定歷史版本。</p>
  <p id="qr-status" class="hint"></p>

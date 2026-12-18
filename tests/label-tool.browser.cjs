@@ -60,6 +60,7 @@ async function approve(page) { await page.locator('#reviewed').check(); await pa
         assert.equal(json.batchId, fixture.id); assert.equal(json.publicationRevision, 2);
         assert.equal(json.qrTarget, 'https://2026coffeewebsite.vercel.app/bean.html?id=' + fixture.id);
         assert.deepEqual(json.labelOnlyEdits, []);
+        assert.equal(json.illustration, 'floral');
         const expectedQr = qrcode(0, 'M'); expectedQr.addData(json.qrTarget, 'Byte'); expectedQr.make();
         let expectedPath = '';
         for (let row = 0; row < expectedQr.getModuleCount(); row++) for (let col = 0; col < expectedQr.getModuleCount(); col++) {
@@ -108,12 +109,24 @@ async function approve(page) { await page.locator('#reviewed').check(); await pa
                     for (let py = top; py < bottom; py++) for (let px = left; px < right; px++) if (at(px, py)[0] < 180) count++;
                     return count;
                 };
-                return { mismatch, corner: at(0, 0), logoInk: ink('.label-logo'), titleInk: ink('.label-title'), notesInk: ink('.label-notes') };
+                return { mismatch, markInk: ink('.label-mark'), corner: at(0, 0), logoInk: ink('.label-logo'), titleInk: ink('.label-title'), notesInk: ink('.label-notes') };
             }, { base64: output.toString('base64'), dpi, width, height });
             assert.equal(pixels.mismatch, 0); assert.deepEqual(pixels.corner, [255, 255, 255, 255]);
             assert.ok(pixels.logoInk > 100 && pixels.titleInk > 100 && pixels.notesInk > 100, 'PNG text/logo must not be blank');
             await pngDownload.saveAs(`scratch/label-export-${dpi}dpi.png`);
+            assert.ok(pixels.markInk > 100, 'PNG illustration must not be blank');
         }
+        await page.uncheck('#show-art');
+        assert.equal(await page.locator('.label-mark').count(), 0);
+        assert.ok(await page.isDisabled('#print'));
+        await page.check('#show-art');
+        await page.fill('#field-title', '長豆名'.repeat(10));
+        assert.equal(await page.locator('.label-mark').count(), 0);
+        await page.fill('#field-flavorTop', '玫瑰');
+        await page.fill('#field-title', fixture.beanName);
+        assert.equal(await page.getAttribute('.label-mark','data-motif'), 'rose');
+        await page.click('#reset');
+        await approve(page);
         let lateDownloads = 0;
         const countLate = () => lateDownloads++;
         page.on('download', countLate);

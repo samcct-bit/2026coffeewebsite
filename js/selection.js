@@ -1,4 +1,4 @@
-// Shared by the public catalogue and individual roast pages.
+// Shared by the catalogue, individual roast pages and printed labels.
 window.CoffeeMenu = (() => {
     const groups = {
         花香: ['#eadabc', /茉莉|橙花|檸檬花|玫瑰|百合|白花|桂花|紫羅蘭|花香/g],
@@ -7,32 +7,41 @@ window.CoffeeMenu = (() => {
         甜感: ['#c89862', /蜂蜜|焦糖|黑糖|蔗糖|楓糖|蜜糖|太妃糖|甘蔗|甜感|甘甜/g],
         可可: ['#a78266', /可可|巧克力|黑巧/g],
         核果: ['#eda485', /水蜜桃|蜜桃|白桃|黃桃|烏梅|紅李|黑李|杏桃|李子/g],
-        茶韻: ['#a0b68d', /紅茶|白茶|綠茶|烏龍|茶感|茶香|茶韻/g]
+        茶韻: ['#a0b68d', /紅茶|白茶|綠茶|烏龍|高山茶|茶感|茶香|茶韻/g],
+        葡萄: ['#bb95cf', /葡萄(?!柚)/g],
+        堅果: ['#cd9e76', /榛果|堅果|杏仁|核桃|腰果|花生/g]
     };
+    const families = {花香:'floral', 莓果:'berry', 柑橘:'citrus', 可可:'cocoa',
+        核果:'peach', 茶韻:'tea', 葡萄:'grape', 堅果:'nut'};
+    const special = {玫瑰:'rose', 草莓:'strawberry', 檸檬:'lemon', 蜂蜜:'honey', 蜜糖:'honey'};
     const origins = {'衣索比亞':'ETHIOPIA','肯亞':'KENYA','哥斯大黎加':'COSTA RICA','哥倫比亞':'COLOMBIA','巴拿馬':'PANAMA','瓜地馬拉':'GUATEMALA','泰國':'THAILAND','巴西':'BRAZIL','台灣':'TAIWAN','印尼':'INDONESIA','盧安達':'RWANDA'};
     function describe(bean) {
         const source = [bean.name,bean.origin,bean.englishName].join(' ').toUpperCase();
         const country = Object.keys(origins).find(k => source.includes(k) || source.includes(origins[k])) || bean.origin || '未提供';
         const hits = new Set(), terms = new Set(), secondary = [];
+        let art = 'seal', artName = '';
         for (const line of bean.flavors) {
             const list = [];
             for (const [key,[,pattern]] of Object.entries(groups)) {
                 for (const match of String(line).matchAll(pattern)) {
                     hits.add(key);
-                    list.push({word:match[0],index:match.index});
+                    list.push({word:match[0],index:match.index,key});
                 }
             }
             list.sort((a,b)=>a.index-b.index);
+            const motif = list.find(item => special[item.word] || families[item.key]);
+            if (!artName && motif) {
+                art = special[motif.word] || families[motif.key];
+                artName = special[motif.word] ? motif.word : motif.key;
+            }
             if (list.length) terms.add(list[0].word);
             secondary.push(...list.slice(1).map(item=>item.word));
         }
-        const art = hits.has('花香') && !terms.has('橙花') ? 'floral'
-            : hits.has('莓果') ? 'berry' : hits.has('柑橘') ? 'citrus' : hits.has('花香') ? 'floral' : 'seal';
         const words = [...new Set([...terms,...secondary])];
         const notes = words.slice(0,3).join('・');
         const title = bean.name.replace(/^Kenya AA Ndari Estate 72hr Washed$/i,'肯亞 Ndari 莊園 AA')
             .replace(/^Ethiopia Guji Gesha G1 Washed$/i,'衣索比亞 古吉藝伎 G1 水洗');
-        return {country,region:origins[country] || 'MICRO LOT',hits,art,notes,title};
+        return {country,region:origins[country] || 'MICRO LOT',hits,art,artName,notes,title};
     }
     const el = id => document.getElementById(id);
     function init(state,render) {
