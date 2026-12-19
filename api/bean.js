@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { home, link, lookup } from '../lib/public.mjs';
+import { home, link, lookup } from '../lib/public.js';
 import '../js/selection.js';
 
 const template = readFileSync('bean-template.html','utf8')

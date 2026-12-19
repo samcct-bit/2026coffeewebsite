@@ -1,4 +1,4 @@
-import { sitemap } from '../lib/public.mjs';
+import { sitemap } from '../lib/public.js';
 export default async function handler(req,res) {
     res.setHeader('Cache-Control','no-store');
     try {

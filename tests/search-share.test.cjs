@@ -27,7 +27,7 @@ test('crawler receives safe canonical, matching art, structured data and only th
 
 test('shelf rules apply to crawlers, old QR links and paginated sitemap, failures do not publish content',async t=>{
     const {default:handler}=await import('../api/bean.js');
-    const {sitemap}=await import('../lib/public.mjs');
+    const {sitemap}=await import('../lib/public.js');
     const doc=(name,fields)=>({name,fields});
     const bean={beanName:{stringValue:'測試豆'}};
     const shelf={listed:{booleanValue:false}};
