@@ -91,6 +91,20 @@ test('diagnosis receives variety and roast events', async () => {
     assert.match(payload.messages[1].content, /SL28.*07:10.*08:20/);
     assert.equal(payload.temperature, 0.25);
 });
+test('calibration prompt respects event conflicts and numeric-only evidence',async()=>{
+    let prompt;
+    const ctx=engine(async(_,opts)=>{
+        prompt=JSON.parse(opts.body).messages[1].content;
+        return {ok:true,json:async()=>({choices:[{message:{content:'{"evidence":"bad","dtrEval":"正常"}'}}]})};
+    });
+    const result=await ctx.generateRORDiagnosis({fcTime:'07:00',dropTime:'08:00',dtr:22,
+        rorPoints:[['09:00',201,77],['08:00',200,4],['07:00',193,6]],
+        calibration:{history:{mean:-1,n:4,lot:true,align:true,devDelta:5},cup:{count:2,added:1,unconfirmed:2,shared:1,raw:'PRIVATE'}}});
+    assert.match(prompt,/發展 60 秒.*12\.5%.*同 lot.*平均 ROR 差 -1.*2 場單人杯測/);
+    assert.doesNotMatch(prompt,/PRIVATE|09:00/);
+    assert.match(result.dtrEval,/核對/);
+    assert.match(result.evidence,/未重現 2 詞/);
+});
 test('label flavor limit includes separators', () => {
     const ctx = engine();
     const note = ctx._fitFlavorNote('茉莉花、佛手柑、白桃、紅茶、蜂蜜');

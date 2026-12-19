@@ -110,7 +110,7 @@
         </div>
     </div>
     <!-- 引入共用 AI 引擎模組 -->
-    <script src="./js/ai_engine.js?v=20261017-publication-v9"></script>
+    <script src="./js/ai_engine.js?v=calibration5"></script>
     <script>
         // 密碼驗證（SHA-256 Hash 比對，移除明文密碼）
         async function verifyPassword(event) {
@@ -231,6 +231,10 @@
                         <div>
                             <label class="block text-xs md:text-sm text-[#5c544c] tracking-widest mb-2 uppercase font-bold">品種</label>
                             <input type="text" id="form-variety" placeholder="如：卡杜拉 (Caturra)" class="w-full bg-[#fcfbfa] text-[#2b2621] text-sm font-bold border border-[#c49a6c]/35 rounded-xl px-4 py-2.5 focus:outline-none focus:border-brass-gold shadow-sm">
+                        </div>
+                        <div>
+                            <label for="form-green-lot" class="block text-xs text-[#5c544c] mb-2 font-bold">生豆 lot（選填，變更後需重新杯測）</label>
+                            <input type="text" id="form-green-lot" maxlength="100" placeholder="可追溯生豆批號" class="w-full bg-[#fcfbfa] text-[#2b2621] text-sm border rounded-xl px-4 py-2.5">
                         </div>
                         <div>
                             <label class="block text-xs md:text-sm text-[#5c544c] tracking-widest mb-2 uppercase font-bold">產季／批次</label>
@@ -644,6 +648,7 @@
                     document.getElementById("form-bean").value = data.beanName || "";
                     document.getElementById("form-origin").value = data.origin || "";
                     setSelectValueSafely(document.getElementById("form-machine"), data.machine);
+                    document.getElementById('form-green-lot').value=data.greenLotId || '';
                     document.getElementById("form-date").value = data.roastDate || taipeiDay();
                     document.getElementById("form-process").value = data.process || "";
                     document.getElementById("form-altitude").value = data.altitude || "";
@@ -1042,6 +1047,7 @@
 
             const newRecord = {
                 ...loadedPrivateRecord,
+                greenLotId: document.getElementById('form-green-lot').value.trim() || null,
                 id: saveId,
                 beanName: beanName,
                 origin: origin,
@@ -1159,7 +1165,9 @@
                 alert('AI 引擎載入中，請稍後再試。');
                 return;
             }
-            if (['form-flavor-top', 'form-flavor-mid', 'form-flavor-base'].some(id => document.getElementById(id)?.value.trim())
+            if (loadedPrivateRecord?.sensoryProfile) {
+                alert('已採用本批杯測，將保留風味、口感和餘韻，只更新故事及沖煮建議。');
+            } else if (['form-flavor-top', 'form-flavor-mid', 'form-flavor-base'].some(id => document.getElementById(id)?.value.trim())
                 && !confirm('這會取代表單中的風味草稿，公開內容不變。確定產生新的 AI 草稿？')) return;
 
             // 先同步最新批次計算值，再把完整 ROR 曲線交給 AI。
@@ -1212,9 +1220,11 @@
             renderFlavorResearchStatus(latestFlavorResearch);
 
             // 打字機效果依序填入欄位
-            document.getElementById('form-flavor-top').value = result.topNote;
-            document.getElementById('form-flavor-mid').value = result.midNote;
-            document.getElementById('form-flavor-base').value = result.baseNote;
+            if (!loadedPrivateRecord?.sensoryProfile) {
+                document.getElementById('form-flavor-top').value = result.topNote;
+                document.getElementById('form-flavor-mid').value = result.midNote;
+                document.getElementById('form-flavor-base').value = result.baseNote;
+            }
             document.getElementById('form-story-copy').value = result.storyCopy;
 
             // 更新沖煮建議

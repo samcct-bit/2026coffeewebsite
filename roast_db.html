@@ -138,6 +138,10 @@
                         </select>
                     </div>
                     <div>
+                        <label for="edit-greenLotId" class="block text-brass-gold mb-1 font-bold">生豆 lot（選填，變更後需重新杯測）</label>
+                        <input id="edit-greenLotId" maxlength="100" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white">
+                    </div>
+                    <div>
                         <label class="block text-brass-gold mb-1 font-bold">烘豆設備</label>
                         <select id="edit-machine" required class="w-full bg-black/60 border border-white/10 focus:border-brass-gold rounded-xl px-3 py-2 text-white focus:outline-none cursor-pointer">
                             <option value="盧貝斯1kg全熱風">盧貝斯1kg全熱風</option>
@@ -246,7 +250,7 @@
     </div>
 
     <!-- 引入共用 AI 引擎模組 -->
-    <script src="./js/ai_engine.js?v=20261017-publication-v9"></script>
+    <script src="./js/ai_engine.js?v=calibration5"></script>
     <script>
         // 密碼驗證（SHA-256 Hash 比對，移除明文密碼）
         async function verifyPassword(event) {
@@ -403,6 +407,7 @@
                 </div>
 
                 <section id="private-photo" hidden class="rounded-2xl p-4 mb-6 border border-brass-gold/25 bg-black/30" aria-label="私有曲線照片"></section>
+                <section id="comparison-panel" class="rounded-2xl p-4 mb-6 border border-brass-gold/25 bg-black/30" aria-label="歷史 ROR 比較與杯測校準"></section>
                 <section id="publication-panel" class="rounded-2xl p-4 mb-6 border border-brass-gold/25 bg-black/30" aria-label="草稿審核與發布"></section>
 
                 <!-- 雙軸 ROR 圖表容器 -->
@@ -470,6 +475,14 @@
         import { mountRecovery } from './js/recovery.js';
         import { mountShelf } from './js/shelf_panel.js';
         import { renderPublicationPanel } from './js/publication_panel.js';
+        import { comparisonPanel } from './js/comparison_panel.js';
+        let comparison;
+        function calibrationFor(record) {
+            if (!record || comparison?.id!==record.id) return {};
+            const ctx=comparison.context;
+            if(ctx.version!==record._workspace.version || ctx.publishedRevision!==record._workspace.publishedRevision) return {};
+            return comparison.read();
+        }
 
         // Firebase 與管理員驗證統一由 publication_store 共用設定初始化。
         // -------------------------------------------------
@@ -4546,6 +4559,9 @@
             photo.replaceChildren();
             photo.hidden=true;
             document.getElementById('dashboard-detail').hidden = !rec;
+            comparison?.destroy();
+            comparison=comparisonPanel(document.getElementById('comparison-panel'),rec,roastingDatabase,
+                async batch=>(await import('./js/cupping_store.js')).cuppingStore.list(batch));
             document.getElementById('record-status').textContent = rec ? '' :
                 message || (id == null ? '尚無烘焙紀錄' : '查無指定批次：' + (id || '空白 ID') + '，請從列表選取。');
             document.getElementById('obsidian-output-container').classList.add('hidden');
@@ -5044,13 +5060,13 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
         function openEditModal(targetId) {
             const rec = targetId ? roastingDatabase.find(r => r.id === targetId) : selectedRecord;
             if (!rec) return;
-            selectedRecord = rec;
-            showRecordDetail(rec.id);
+            if (selectedRecord!==rec) showRecordDetail(rec.id);
             editingRecordSnapshot = { ...rec };
             editWorkspaceContext = { ...rec._workspace };
             editGeneratedAI = false;
 
             document.getElementById("edit-beanName").value = selectedRecord.beanName || "";
+            document.getElementById('edit-greenLotId').value=selectedRecord.greenLotId || '';
             document.getElementById("edit-origin").value = selectedRecord.origin || "";
             document.getElementById("edit-roastLevel").value = selectedRecord.roastLevel || "淺焙";
             setSelectValueSafely(document.getElementById("edit-machine"), selectedRecord.machine);
@@ -5096,6 +5112,8 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             event.preventDefault();
             if (!editingRecordSnapshot || !editWorkspaceContext) return;
             const edited = { ...editingRecordSnapshot };
+            const lot=document.getElementById('edit-greenLotId').value.trim();
+            if(lot!== (edited.greenLotId||'')) edited.greenLotId=lot;
             const fields = ['beanName', 'origin', 'roastLevel', 'machine', 'roastDate', 'process', 'altitude',
                 'variety', 'cropYear', 'lossRatio', 'dtrRatio', 'flavorTop', 'flavorMid', 'flavorBase',
                 'storyCopy', 'brewTemp', 'brewMethod'];
@@ -5201,7 +5219,9 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
 
                 const dtr = String(record.dtrRatio || '').replace('%', '');
                 const lossRatio = String(record.lossRatio || '').replace('%', '');
+                const calibration = calibrationFor(record);
                 const diagnosis = await AI.generateRORDiagnosis({
+                    calibration,
                     variety: record.variety || '',
                     fcTime: record.fcTime || '',
                     dropTime: record.dropTime || '',
@@ -5216,6 +5236,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                     machine: record.machine || ''
                 });
                 const flavor = await AI.generateCoffeeFlavorAI({
+                    calibration,
                     name: record.beanName || '',
                     origin: record.origin || '',
                     process: record.process || '',
@@ -5247,18 +5268,18 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                 const qualityScore = estimated ? null : AI.calculateRORQualityScore({ rorPoints, dtr, lossRatio });
                 const updatedRecord = {
                     ...record,
-                    flavorTop: flavor.topNote || record.flavorTop || '',
-                    flavorMid: flavor.midNote || record.flavorMid || '',
-                    flavorBase: flavor.baseNote || record.flavorBase || '',
+                    flavorTop: record.sensoryProfile?.flavor || flavor.topNote || record.flavorTop || '',
+                    flavorMid: record.sensoryProfile?.mouthfeel || flavor.midNote || record.flavorMid || '',
+                    flavorBase: record.sensoryProfile?.aftertaste || flavor.baseNote || record.flavorBase || '',
                     storyCopy: flavor.storyCopy || record.storyCopy || '',
                     brewAiTip: flavor.brewTip || record.brewAiTip || '',
                     greenBeanResearch: flavor.greenBeanResearch || record.greenBeanResearch || null,
                     referenceConfidence: flavor.referenceConfidence || 'none',
                     referenceSources: flavor.referenceSources || [],
                     referenceConflicts: [...new Set([...(record.referenceConflicts || []), ...(flavor.referenceConflicts || [])])],
-                    aiRorDiagnosis: diagnosis,
+                    aiRorDiagnosis: { ...diagnosis, calibration },
                     aiAnalyzedAt: new Date().toISOString(),
-                    aiAnalysisVersion: 'evidence-review-v7',
+                    aiAnalysisVersion: 'calibration-v5',
                     aiGenerationStatus: flavor.generationStatus || 'unknown',
                     aiGenerationWarning: flavor.generationWarning || '',
                     rorQualityScore: qualityScore,
@@ -5292,6 +5313,10 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             if (!AI) { alert('AI 引擎載入中，請稍後再試。'); return; }
 
             const editIdentityMatchesStored = editingRecordSnapshot &&
+                document.getElementById('edit-greenLotId').value.trim()===(editingRecordSnapshot.greenLotId||'') &&
+                document.getElementById('edit-machine').value===(editingRecordSnapshot.machine||'') &&
+                document.getElementById('edit-roastDate').value===(editingRecordSnapshot.roastDate||'') &&
+                Number(document.getElementById('edit-chargeMassG').value)===Number(editingRecordSnapshot.chargeMassG||0) &&
                 (document.getElementById('edit-beanName')?.value || '') === (editingRecordSnapshot.beanName || '') &&
                 (document.getElementById('edit-origin')?.value || '') === (editingRecordSnapshot.origin || '') &&
                 (document.getElementById('edit-process')?.value || '') === (editingRecordSnapshot.process || '') &&
@@ -5302,6 +5327,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                 (document.getElementById('edit-supplierNotes')?.value || '') === (editingRecordSnapshot.supplierCuppingNotes || '');
 
             const beanData = {
+                calibration: editIdentityMatchesStored ? calibrationFor(editingRecordSnapshot) : {},
                 name:       document.getElementById('edit-beanName')?.value || '',
                 origin:     document.getElementById('edit-origin')?.value || '',
                 process:    document.getElementById('edit-process')?.value || '',
@@ -5314,8 +5340,8 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                 greenBeanResearch: editIdentityMatchesStored ? (editingRecordSnapshot?.greenBeanResearch || null) : null,
                 dtr:        document.getElementById('edit-dtrRatio')?.value || '',
                 lossRatio:  document.getElementById('edit-lossRatio')?.value || '',
-                machine:    editingRecordSnapshot?.machine || '',
-                roastDate:  editingRecordSnapshot?.roastDate || '',
+                machine:    document.getElementById('edit-machine').value,
+                roastDate:  document.getElementById('edit-roastDate').value,
                 batchId:    editingRecordSnapshot?.id || '',
                 chargeMassG: editingRecordSnapshot?.chargeMassG || '',
                 dropMassG:   editingRecordSnapshot?.dropMassG || '',
@@ -5360,9 +5386,11 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             const copyEl = document.getElementById('edit-storyCopy');
             const tempEl = document.getElementById('edit-brewTemp');
 
-            if (topEl)  { topEl.value  = result.topNote;   topEl.style.borderColor  = '#c49a6c'; }
-            if (midEl)  { midEl.value  = result.midNote;   midEl.style.borderColor  = '#c49a6c'; }
-            if (baseEl) { baseEl.value = result.baseNote;  baseEl.style.borderColor = '#c49a6c'; }
+            if (!editingRecordSnapshot?.sensoryProfile) {
+                if (topEl)  { topEl.value  = result.topNote;   topEl.style.borderColor  = '#c49a6c'; }
+                if (midEl)  { midEl.value  = result.midNote;   midEl.style.borderColor  = '#c49a6c'; }
+                if (baseEl) { baseEl.value = result.baseNote;  baseEl.style.borderColor = '#c49a6c'; }
+            }
             if (copyEl) { copyEl.value = result.storyCopy; copyEl.style.borderColor = '#c49a6c'; }
             if (tempEl && result.brewTip) {
                 const match = result.brewTip.match(/(\d{2,3})°C[^,]*?-[^,]*(\d{2,3})°C/);

@@ -97,6 +97,7 @@ test('timeline escapes every imported action field', () => {
     const act = Object.fromEntries(['time', 'temp', 'burner', 'damper', 'note'].map(key => [key, attack]));
     const harness = run('roast_db.html', 'showRecordDetail', '        // 5.', {
         roastingDatabase: [{ id: 'test', timelineActions: [act] }], selectedRecord: null, renderRecordsList() {}, drawRORChart() {},
+        comparison:null, comparisonPanel() {},
         renderPublicationPanel() {}, publicationStore: {}, workspaceChanged() {}, openEditModal() {}
     });
     harness.call('test');

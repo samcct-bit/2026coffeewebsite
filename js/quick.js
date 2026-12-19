@@ -64,6 +64,9 @@ export function mountQuick(store) {
       <form class="grid gap-3 md:grid-cols-3">
         <label>豆名<input required maxlength="240" name="bean" class="border rounded p-2 block w-full" placeholder="可沿用上鍋豆名"></label>
         <label>烘焙日期<input required type="date" name="day" class="border rounded p-2 block w-full"></label>
+        <label>設備（選填）<input maxlength="100" name="machine" list="quick-machines" class="border rounded p-2 block w-full" placeholder="沿用相同機型名稱"></label>
+        <datalist id="quick-machines"><option>盧貝斯1kg全熱風</option><option>楊家 0.5kg 半熱風</option><option>Tank-200</option></datalist>
+        <label>生豆 lot（選填）<input maxlength="100" name="greenLot" class="border rounded p-2 block w-full" placeholder="生豆批號，供後續杯測對照"></label>
         <label>曲線照片（選填）<input name="image" class="block w-full" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <section hidden class="md:col-span-3 min-w-0" id="quick-review"></section>
         <button type="submit" class="rounded-xl bg-[#275449] p-3 text-white font-bold">存到本機待送</button>
@@ -142,12 +145,13 @@ export function mountQuick(store) {
             if(fields.image.files.length && !review)throw Error('照片尚未就緒，請重新選取或清除。');
             const reviewed=review?.();
             if(review && !confirm(fields.photoOnly.checked
-                ? '確認只儲存豆名、日期與照片，不帶入事件、曲線或風火？'
+                ? '確認只儲存基本資料與照片，不帶入事件、曲線或風火？'
                 : '已核對照片、事件、ROR 與風火，確認存到本機待送？'))return;
             status.textContent='正在儲存…';
             const id='roast_quick_'+crypto.randomUUID();
             await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,
-                roastDate:fields.day.value,origin:'',process:'',machine:'未提供',roastLevel:'未提供',
+                roastDate:fields.day.value,origin:'',process:'',machine:fields.machine.value.trim()||'未提供',roastLevel:'未提供',
+                greenLotId:fields.greenLot.value.trim(),
                 ...(photo?{rorPhotoEvidence:photo}:{}),rorDatapointsJson:'[]',timelineActionsJson:'[]',...reviewed});
             resetPreview();
             fields.image.value='';

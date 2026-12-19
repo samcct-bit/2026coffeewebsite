@@ -118,6 +118,8 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     await p.waitForSelector('#quick-review canvas');
     assert.ok(await p.locator('#quick-points input').evaluateAll(nodes=>nodes.some(n=>n.value!=='')));
  }else await p.fill('#quick [name=bean]','測試咖啡');
+ await p.fill('#quick [name=machine]','Tank-200');
+ await p.fill('#quick [name=greenLot]','lot-A');
  await p.click(submit);
  await p.waitForSelector('#quick-list div:nth-child(2)');
  await p.locator('#quick-list div').filter({hasText:'只存照片'}).getByText('重試此筆').click();
@@ -145,6 +147,8 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.waitForURL('**/roast_db.html?id=*',{waitUntil:'commit'});
  const saved=await p.evaluate(()=>JSON.parse(localStorage[new URL(location).searchParams.get('id')]));
  const points=JSON.parse(saved.rorDatapointsJson);
+ assert.equal(saved.machine,'Tank-200');
+ assert.equal(saved.greenLotId,'lot-A');
  assert.ok(points.length>0);
  if(fixture){
     assert.ok(points.every(x=>x.estimated));
@@ -162,7 +166,8 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     await p.waitForSelector('dialog[open]');
     assert.match(await p.innerText('dialog h3'),/新增 8/);
     await p.setInputFiles('dialog input[type=file]',fixture);
-    assert.match(await p.innerText('dialog'),/1.jpg → .*_sca_01/);
+    await p.locator('dialog[open] label pre').filter({hasText:/1\.jpg → .*_sca_01/}).waitFor();
+    assert.match(await p.innerText('dialog[open] label pre'),/1\.jpg → .*_sca_01/);
     await p.click('dialog [value=save]');
     await p.waitForFunction(()=>localStorage.roast_20261030_sca_08);
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.roast_20261030_sca_01).rorPhotoEvidence.kind),'compressed-photo');

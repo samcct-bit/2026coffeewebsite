@@ -65,7 +65,7 @@ const BRAND_SYSTEM_PROMPT = `你是「金成淬」精品咖啡品牌的首席品
 // ──────────────────────────────────────────────
 const CACHE_PREFIX = '_gskai_cache_';
 const CACHE_TTL_MS = 72 * 60 * 60 * 1000; // 72 小時 TTL（改用 localStorage 跨分頁保留）
-const CACHE_KEY_VERSION = 'publication-draft-v9';
+const CACHE_KEY_VERSION = 'calibration-v5';
 const RESEARCH_CACHE_PREFIX = '_gskai_green_research_';
 const RESEARCH_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RESEARCH_SCHEMA_VERSION = 'green-reference-v1';
@@ -616,14 +616,14 @@ function _buildFlavorFallback(beanData) {
     const baseNote = _fitFlavorNote((baseParts.length ? baseParts : [sensory.origin.base[0], processBase]).join('、'), '茶感、回甘');
 
     const curveNote = metrics.hasData
-        ? `本批次 ROR 最高 ${metrics.peakRor.toFixed(1)}，出豆前為 ${metrics.finalRor.toFixed(1)}°C/min，曲線呈現「${metrics.trend}」`
+        ? `本批次 ROR 最高 ${metrics.peakRor.toFixed(1)}，末筆有效觀測為 ${metrics.finalRor.toFixed(1)}°C/min，曲線呈現「${metrics.trend}」`
         : '目前尚無足夠 ROR 觀測點，先以基本批次資料建立風味輪廓';
     const batchNote = roastDate ? `（${roastDate} 批次）` : '';
     return {
         topNote,
         midNote,
         baseNote,
-        storyCopy: `這是${origin}的${name}${batchNote}，採${process}並以${roastLevel}完成。${curveNote}，職人據此保留前段香氣、調整中段甜感與尾韻質地。待咖啡冷卻後細品，感受這一批次獨有的風土轉折。`,
+        storyCopy: `這是${origin}的${name}${batchNote}，採${process}並以${roastLevel}完成。${curveNote}。香氣、口感與餘韻仍需以本批杯測確認。`,
         brewTip: '建議水溫 88°C - 92°C，中偏粗研磨',
         greenBeanResearch: research || null,
         referenceConfidence: research?.confidence || 'none',
@@ -653,7 +653,7 @@ function _describePhotoRor(points, { fcTime, dropTime, dtr, lossRatio }) {
     const missing = points.length - valid;
     const fc = _roastTimeSeconds(fcTime);
     const drop = _roastTimeSeconds(dropTime);
-    const development = fc !== null && drop !== null && drop >= fc
+    const development = fc > 0 && drop > fc
         ? `發展時間 ${drop - fc} 秒` : '發展時間無法計算';
     const suggestion = ['比對原機曲線、照片刻度與風火事件', '核對一爆與下豆時間'];
     if (missing) suggestion.push('逐點核對缺少的時間或 ROR，缺值不補零');
@@ -673,12 +673,45 @@ function _describePhotoRor(points, { fcTime, dropTime, dtr, lossRatio }) {
     };
 }
 
+function _eventEvidence(data) {
+    const fc=_roastTimeSeconds(data.fcTime), drop=_roastTimeSeconds(data.dropTime);
+    const lines=[];
+    if (fc>0 && drop>fc) {
+        const ratio=100*(drop-fc)/drop;
+        lines.push(`依事件紀錄一爆後發展 ${drop-fc} 秒，依事件計算 DTR ${ratio.toFixed(1)}%`);
+        const stated=parseFloat(data.dtr);
+        if (Number.isFinite(stated) && Math.abs(stated-ratio)>0.5) lines.push('填報 DTR 與事件差逾 0.5 個百分點，先核對時間，暫不推論發展程度');
+    } else lines.push('事件不完整或順序不符，發展秒數未知');
+    const h=data.calibration?.history, c=data.calibration?.cup;
+    if (Number.isFinite(h?.mean) && Number.isInteger(h.n) && h.n>=3) {
+        lines.push(`同設備${h.lot?'同 lot':'同豆款（lot 未確認）'}，以${h.align?'一爆':'入豆'}對齊，${h.n} 組同時點，本批減對照平均 ROR 差 ${h.mean} °C/min`+
+            (Number.isFinite(h.devDelta)?`，發展時間差 ${h.devDelta} 秒`:'')+'。不代表改善或因果，建議一次只改一個變因。');
+    }
+    if ([1,2].includes(c?.count) && [c.shared,c.added,c.unconfirmed].every(Number.isInteger)) {
+        lines.push(`本批 ${c.count} 場單人杯測，原描述一致 ${c.shared} 詞、未重現 ${c.unconfirmed} 詞、新觀察 ${c.added} 詞。僅為逐詞統計，不知道實測詞，不得杜撰杯測結果。`);
+        if(c.unconfirmed || c.added) lines.push('有描述差異，降低推論強度，建議在相同研磨與用水下複測。');
+    }
+    lines.push('無焙色儀數據，禁止推算焙色值。以上統計只用於內部判讀，勿寫入商品文案。');
+    return lines.join('；');
+}
+
+function _orderedReadings(points,dropTime) {
+    const drop=_roastTimeSeconds(dropTime);
+    const rows=new Map();
+    for(const p of _normalizeRorPoints(points)) {
+        const t=_roastTimeSeconds(p.time);
+        if(t===null || (drop>0 && t>drop)) continue;
+        rows.set(t,rows.has(t)?null:p);
+    }
+    return [...rows].sort((a,b)=>a[0]-b[0]).map(([,p])=>p).filter(Boolean);
+}
+
 function _buildRorDiagnosisFallback(roastData) {
     const { rorPoints = [], dtr = '', lossRatio = '' } = roastData;
     if (Array.isArray(rorPoints) && rorPoints.some(_isPhotoPoint)) {
         return _describePhotoRor(_normalizeRorPoints(rorPoints, true), roastData);
     }
-    const metrics = _getRoastCurveMetrics(rorPoints);
+    const metrics = _getRoastCurveMetrics(_orderedReadings(rorPoints,roastData.dropTime));
     const dtrNum = parseFloat(dtr);
     const lossNum = parseFloat(lossRatio);
     const dtrEval = Number.isFinite(dtrNum)
@@ -692,7 +725,7 @@ function _buildRorDiagnosisFallback(roastData) {
     let suggestion = ['補齊完整 ROR 觀測點', '記錄一爆與出豆時間', '下批次持續比對曲線'];
     let badge = '待補足曲線';
     if (metrics.hasData) {
-        rorTrend = `${metrics.trend}（最高 ${metrics.peakRor.toFixed(1)}，出豆前 ${metrics.finalRor.toFixed(1)}°C/min）`;
+        rorTrend = `${metrics.trend}（最高 ${metrics.peakRor.toFixed(1)}，末筆有效觀測 ${metrics.finalRor.toFixed(1)}°C/min）`;
         if (metrics.lateNegative || metrics.finalRor < 0) {
             suggestion = ['核對探針與下豆時間', '比對降火及風門紀錄', '同批盲測確認是否有瑕疵'];
             badge = '負值原因待核對';
@@ -710,7 +743,7 @@ function _buildRorDiagnosisFallback(roastData) {
 
     const score = metrics.hasData && !metrics.lateNegative && metrics.finalRor >= 0 && metrics.finalRor <= 8
         ? '良好' : metrics.hasData ? '需改善' : '資料不足';
-    return { overallScore: score, dtrEval, lossEval, rorTrend, suggestion, badge };
+    return { overallScore: score, dtrEval, lossEval, rorTrend, suggestion, badge, evidence:_eventEvidence(roastData) };
 }
 
 /**
@@ -760,28 +793,6 @@ function _writeCache(cacheKey, data) {
     }
 }
 
-/** 取出近期已生成的風味，讓下一次生成能主動避開重複主詞。 */
-function _getRecentFlavorExamples(excludeCacheKey = '', limit = 8) {
-    try {
-        const keys = [];
-        for (let index = 0; index < localStorage.length; index++) {
-            const key = localStorage.key(index);
-            if (key) keys.push(key);
-        }
-        return keys
-            .filter(key => key.startsWith(CACHE_PREFIX) && key !== excludeCacheKey)
-            .map(key => {
-                try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
-            })
-            .filter(entry => entry?.data && Date.now() - entry.ts <= CACHE_TTL_MS)
-            .sort((a, b) => b.ts - a.ts)
-            .slice(0, limit)
-            .map(entry => [entry.data.topNote, entry.data.midNote, entry.data.baseNote].filter(Boolean).join('／'))
-            .filter(Boolean);
-    } catch {
-        return [];
-    }
-}
 
 // ──────────────────────────────────────────────
 // 主要：咖啡風味 AI 生成（含快取）
@@ -819,8 +830,9 @@ async function generateCoffeeFlavorAI(beanData) {
         bypassCache = false
     } = beanData;
 
-    const normalizedRorPoints = _normalizeRorPoints(rorPoints);
-    const rorSummary = _formatRorSummary(normalizedRorPoints);
+    const photo=Array.isArray(rorPoints) && rorPoints.some(_isPhotoPoint);
+    const normalizedRorPoints = photo ? [] : _orderedReadings(rorPoints,beanData.dropTime);
+    const rorSummary = photo ? '照片估讀，略過曲線推論，僅使用生豆資料' : _formatRorSummary(normalizedRorPoints);
     const curveMetrics = _getRoastCurveMetrics(normalizedRorPoints);
     const batchFlavorCues = _getBatchFlavorCues(curveMetrics);
     const sensoryContext = _buildSensoryContext({ name, origin, process, variety });
@@ -835,9 +847,7 @@ async function generateCoffeeFlavorAI(beanData) {
         }
     }
 
-    const recentFlavorExamples = _getRecentFlavorExamples(cacheKey);
     const greenBeanResearch = await researchGreenBeanProfile({ ...beanData, name, origin, process, altitude, variety });
-    const hasVerifiedReference = ['high', 'medium'].includes(greenBeanResearch.confidence);
 
     const userPrompt = `請根據以下咖啡生豆資料，生成金成淬品牌風格的三段式風味描述與品牌文案：
 
@@ -853,7 +863,7 @@ ${lossRatio ? `烘焙失重率：${lossRatio}` : ""}
 烘豆設備：${machine}
 烘焙日期：${roastDate || "未提供"}
 本批次 ROR 觀測摘要（抽樣狀態見下方）：${rorSummary || "暫無數據"}
-曲線特徵摘要：${curveMetrics.hasData ? `最高 ROR ${curveMetrics.peakRor.toFixed(1)}、最低 ROR ${curveMetrics.lowRor.toFixed(1)}、出豆前 ROR ${curveMetrics.finalRor.toFixed(1)}、判讀為${curveMetrics.trend}` : "觀測點不足"}
+曲線特徵摘要：${curveMetrics.hasData ? `最高 ROR ${curveMetrics.peakRor.toFixed(1)}、最低 ROR ${curveMetrics.lowRor.toFixed(1)}、末筆有效觀測 ROR ${curveMetrics.finalRor.toFixed(1)}、判讀為${curveMetrics.trend}` : "觀測點不足"}
 
 網路／供應商生豆校正資料（具體風味名詞的最高優先依據）：
 ${_formatResearchForPrompt(greenBeanResearch)}
@@ -862,13 +872,13 @@ ${_formatResearchForPrompt(greenBeanResearch)}
 ${_formatSensoryContext(sensoryContext)}
 
 感官驗證狀態：初韻「${batchFlavorCues.top}」、中調「${batchFlavorCues.mid}」、尾韻「${batchFlavorCues.base}」
-${recentFlavorExamples.length ? `${hasVerifiedReference ? '近期其他批次描述只用於避免修辭重複；生豆來源確認的風味名詞可以保留，不得為追求不同而替換。' : '近期其他批次已使用的描述（非產區必要特徵不要重複）：'}\n- ${recentFlavorExamples.join('\n- ')}` : '目前沒有近期生成紀錄可供避重。'}
+${_eventEvidence(beanData)}
 
 選詞優先序必須是：使用者供應商杯測筆記 ＞ high／medium 生豆校正資料 ＞ 品種與產區候選。當校正可信度為 high／medium 時，具體水果、花、香料、茶、可可等名詞必須取自校正資料，不可任意替換；ROR 只能調整明亮度、酸甜強弱、厚薄、乾淨度與尾韻，不得憑空創造任何具體香氣。若 conflicts 非空，故事不得把衝突欄位寫成事實。三段分別負責「入口香氣／中段滋味與質地／吞嚥後餘韻」，不要用晨露、高雅、明亮、清雅等形容詞假裝差異。資料不足時採保守描述。
 
 【標籤版面硬性限制】topNote、midNote、baseNote 每一欄最多 13 個字元，包含全形頓號「、」在內；必須使用繁體中文，並以全形頓號分隔風味，禁止使用逗號、斜線或換行。若風味詞過長，請優先保留最具辨識度的 2-3 個短詞，確實控制在 13 字以內。
 
-請只根據「本批次」資料生成，不要沿用其他批次的固定文案；即使豆款相同，也要讓風味與故事反映本批次 ROR、DTR、失重率及烘焙日期的差異。請嚴格按照指定 JSON 格式輸出，不要有任何其他文字。`;
+請只根據「本批次」資料生成。不得因烘焙日期或曲線差異強行改寫風味。未經杯測確認時以候選風味表達，尤其照片估讀與缺測不得推論瑕疵或感官強弱。請嚴格按照指定 JSON 格式輸出，不要有任何其他文字。`;
 
     try {
         const response = await authenticatedFetch(GROQ_CONFIG.endpoint, {
@@ -947,7 +957,7 @@ async function generateRORDiagnosis(roastData) {
             variety = "", fcTime = "", dropTime = "" } = roastData;
 
     if (Array.isArray(rorPoints) && rorPoints.some(_isPhotoPoint)) return _buildRorDiagnosisFallback(roastData);
-    const normalizedRorPoints = _normalizeRorPoints(rorPoints);
+    const normalizedRorPoints = _orderedReadings(rorPoints,dropTime);
     const rorSummary = _formatRorSummary(normalizedRorPoints);
     const curveMetrics = _getRoastCurveMetrics(normalizedRorPoints);
 
@@ -962,8 +972,9 @@ async function generateRORDiagnosis(roastData) {
 品種：${variety || "未提供"}；一爆開始：${fcTime || "未提供"}；下豆：${dropTime || "未提供"}
 烘焙日期：${roastDate || "未提供"}
 ROR 觀測摘要（抽樣狀態見下方）：${rorSummary || "暫無數據"}
-曲線特徵摘要：${curveMetrics.hasData ? `最高 ${curveMetrics.peakRor.toFixed(1)}、最低 ${curveMetrics.lowRor.toFixed(1)}、出豆前 ${curveMetrics.finalRor.toFixed(1)}°C/min，${curveMetrics.trend}` : "觀測點不足"}
+曲線特徵摘要：${curveMetrics.hasData ? `最高 ${curveMetrics.peakRor.toFixed(1)}、最低 ${curveMetrics.lowRor.toFixed(1)}、末筆有效觀測 ${curveMetrics.finalRor.toFixed(1)}°C/min，${curveMetrics.trend}` : "觀測點不足"}
 曲線判讀焦點（必須優先說明）：${_getBatchRorFocus(curveMetrics)}
+${_eventEvidence(roastData)}
 
 請用 JSON 輸出（繁體中文）：
 {
@@ -1006,6 +1017,8 @@ ROR 觀測摘要（抽樣狀態見下方）：${rorSummary || "暫無數據"}
         return {
             ...fallback,
             ...parsed,
+            evidence: fallback.evidence,
+            dtrEval: fallback.evidence.includes('先核對時間') ? fallback.dtrEval+'；請先核對事件時間' : parsed.dtrEval || fallback.dtrEval,
             // 模型不得在沒有可用曲線時宣告品質良好。
             ...(!curveMetrics.hasData ? { overallScore: '資料不足', badge: '觀測點不足' } : {}),
             // 強制保留曲線計算出的批次焦點，避免所有批次只套同一個 AI 句型。

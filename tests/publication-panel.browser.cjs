@@ -11,7 +11,7 @@ const fakeStore = [
     "const current=()=>workspaceRecord(id,pub,draft);",
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
-    "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current()],read:async()=>current(),",
+    "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current(),{...current(),id:'prior',roastDate:'2026-10-01'}],read:async()=>current(),",
     "shelf:{list:async()=>new Map(),save:async(g,changes)=>{window.shelfResult={key:g.key,...changes}}},",
     "historyIds:async()=>['deleted-id'],history:async()=>({items:[{version:'v1',archivedAt:new Date(),action:'remove',record:{beanName:'<b>已刪除</b>',roastDate:'2026-10-16'}}].map(x=>({...x,archivedAt:{toDate:()=>new Date()}}))}),",
     "restore:async(batch,kind,version)=>{window.recoveryArgs=[batch,kind,version];return current();},",
@@ -24,6 +24,10 @@ const auth = "export async function getAdminToken(){return 'fixture-only';} expo
 const server = http.createServer(async (req, res) => {
     try {
         const url = new URL(req.url, 'http://localhost');
+        if(url.pathname==='/js/cupping_store.js'){
+            res.setHeader('Content-Type','text/javascript');
+            return res.end('export const cuppingStore={list:async()=>[]};');
+        }
         if (url.pathname === '/js/publication_store.js' || url.pathname === '/js/admin_auth.js') {
             res.setHeader('Content-Type', 'text/javascript');
             return res.end(url.pathname.includes('publication_store') ? fakeStore : auth);
@@ -69,8 +73,21 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await page.locator('#recovery').isVisible(),false);
         assert.equal(await page.locator('#recovery').textContent(),'');
         await page.evaluate(()=>window.refreshCoffeeWorkspace());
+        await page.click('#comparison-panel summary');
+        await page.selectOption('#compare-roast','prior');
+        await page.check('#align-fc');
+        await page.waitForSelector('#comparison-output canvas');
+        assert.match(await page.innerText('#comparison-output'),/同時點 3 組/);
+        await page.click('#load-calibration');
+        await page.getByText(/目前無符合條件的鎖定場次/).waitFor();
+        await page.setViewportSize({width:390,height:844});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        await page.setViewportSize({width:1280,height:900});
         await page.evaluate(() => {
-            window.GansingKimAI.generateRORDiagnosis = async () => ({ suggestion: '測試假設' });
+            window.GansingKimAI.generateRORDiagnosis = async data => {
+                window.receivedEvidence=data.calibration;
+                return { suggestion: '測試假設' };
+            };
             window.GansingKimAI.calculateRORQualityScore = () => 80;
             window.GansingKimAI.generateCoffeeFlavorAI = async () => ({
                 topNote: 'AI柑橘', midNote: '蜂蜜、花香', baseNote: '可可、回甘',
@@ -80,6 +97,7 @@ const server = http.createServer(async (req, res) => {
         });
         await page.locator('button[onclick="reanalyzeRecordAndUpdateHome()"]').click();
         await page.waitForFunction(() => window.publicationTest.operations.includes('save'));
+        assert.equal(await page.evaluate(()=>window.receivedEvidence.history.n),3);
         await page.getByText('有待審核草稿。公開網站仍顯示上一個已發布版本。', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => window.publicationTest.public().flavorTop), '原始花香');
         assert.equal(await page.evaluate(() => window.pwned), undefined);

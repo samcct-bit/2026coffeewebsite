@@ -115,7 +115,7 @@ async function renderComparison() {
     $('adopt-profile').disabled = busy || CATEGORIES.some(key => !candidates[key].length);
 }
 async function chooseBatch(id) {
-    batch = batches.find(item => item.id === id) || null; current = null; sessions = []; chosen.clear(); words = {}; form = blankForm(); dirty = false;
+    batch = batches.find(item => item.id === id) || null; current = null; sessions = []; chosen.clear(); words = {}; form = {...blankForm(),greenLot:batch?.greenLotId || ''}; dirty = false;
     renderForm(); renderSessions(); $('profile-candidates').replaceChildren(); $('return-review').hidden = true;
     $('roast-context').textContent = batch ? `${batch.beanName} · 烘焙 ${batch.roastDate} · 焙色未量測 · 發展秒數 ${developmentSeconds(batch) ?? '未知（缺少有效一爆／下豆時間）'}` : '請選擇批次；杯測紀錄只供管理員查閱。';
     if (!batch) return;
@@ -171,9 +171,9 @@ $('adopt-profile').addEventListener('click', () => run(async () => {
 $('cupping-batch').addEventListener('change', () => { if (!checkExit()) { $('cupping-batch').value = batch?.id || ''; return; } run(() => chooseBatch($('cupping-batch').value)); });
 $('cupping-session').addEventListener('change', () => {
     if (!checkExit()) { $('cupping-session').value = current?.id || ''; return; }
-    current = sessions.find(s => s.id === $('cupping-session').value) || null; form = current ? JSON.parse(JSON.stringify(current.form)) : blankForm(); dirty = false; renderForm(); renderComparison();
+    current = sessions.find(s => s.id === $('cupping-session').value) || null; form = current ? JSON.parse(JSON.stringify(current.form)) : {...blankForm(),greenLot:batch?.greenLotId || ''}; dirty = false; renderForm(); renderComparison();
 });
-$('new-session').addEventListener('click', () => { if (!checkExit()) return; current = null; form = blankForm(); dirty = false; $('cupping-session').value = ''; renderForm(); });
+$('new-session').addEventListener('click', () => { if (!checkExit()) return; current = null; form = {...blankForm(),greenLot:batch?.greenLotId || ''}; dirty = false; $('cupping-session').value = ''; renderForm(); });
 $('refresh-cupping').addEventListener('click', () => run(refresh));
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
 new MutationObserver(() => { const allowed = $('password-overlay').style.display === 'none'; $('cupping-tool').inert = !allowed; if (!allowed) message('登入已到期，請重新登入；尚未儲存的表格仍保留。'); }).observe($('password-overlay'), { attributes: true, attributeFilter: ['style'] });
