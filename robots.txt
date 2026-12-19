@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://2026coffeewebsite.vercel.app/sitemap.xml

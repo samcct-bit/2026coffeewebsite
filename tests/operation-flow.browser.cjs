@@ -35,9 +35,10 @@ const mocks = {
             const url = new URL(route.request().url());
             const file = path.basename(url.pathname);
             const js = body => route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body});
+            if (file==='firebase-firestore-lite.js') return js(mocks['firebase-firestore.js']);
             if (Object.hasOwn(mocks,file)) return js(mocks[file]);
             if (url.hostname === 'cdn.tailwindcss.com') return js('window.tailwind={}');
-            if (url.origin === origin && /\.(html|js|css)$/.test(file)) return route.fulfill({path:path.join(__dirname,'..',url.pathname)});
+            if (url.origin === origin && /\.(html|js|css)$/.test(file)) return route.fulfill({path:path.join(__dirname,'..',file==='bean.html'?'bean-template.html':url.pathname)});
             if (route.request().resourceType() === 'image') return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg"/>'});
             return route.abort();
         });

@@ -1,5 +1,5 @@
 // Shared by the catalogue, individual roast pages and printed labels.
-window.CoffeeMenu = (() => {
+(globalThis.window || globalThis).CoffeeMenu = (() => {
     const groups = {
         花香: ['#eadabc', /茉莉|橙花|檸檬花|玫瑰|百合|白花|桂花|紫羅蘭|花香/g],
         莓果: ['#c17982', /黑醋栗|黑莓|草莓|藍莓|覆盆[莓子]|蔓越莓|莓果|野莓|櫻桃/g],

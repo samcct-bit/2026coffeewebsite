@@ -1,5 +1,16 @@
 {
+  "rewrites": [
+    {"source":"/bean.html","destination":"/api/bean"},
+    {"source":"/sitemap.xml","destination":"/api/sitemap"}
+  ],
+  "functions": {"api/bean.js":{"includeFiles":"bean-template.html"}},
   "headers": [{
+    "source": "/(bean-template|label|roast_db|roast_live|cupping).html",
+    "headers": [{"key":"X-Robots-Tag","value":"noindex, nofollow"}]
+  },{
+    "source": "/share/(.*)",
+    "headers": [{"key":"Cache-Control","value":"public, max-age=86400"}]
+  },{
     "source": "/(.*)",
     "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },

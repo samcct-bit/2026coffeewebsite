@@ -12,7 +12,7 @@ function request(route, extra = []) {
 }
 // Git checkouts use LF while a Windows CLI upload can retain CRLF; compare source content, not checkout EOLs.
 const hash = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n')).digest('hex');
-for (const filename of ['index.html', 'bean.html', 'roast_db.html', 'roast_live.html', 'js/admin_auth.js', 'js/ai_engine.js', 'js/safe_dom.js',
+for (const filename of ['index.html', 'bean-template.html', 'roast_db.html', 'roast_live.html', 'js/admin_auth.js', 'js/ai_engine.js', 'js/safe_dom.js',
     'js/publication_model.js', 'js/publication_panel.js', 'js/publication_service.js', 'js/publication_store.js',
     'label.html', 'css/label.css', 'js/label_model.js', 'js/label_tool.js', 'js/label_png.js',
     'js/vendor/qrcode-1.4.4.js', 'js/vendor/html-to-image-1.11.13.js', 'css/public-site.css',
@@ -21,6 +21,9 @@ for (const filename of ['index.html', 'bean.html', 'roast_db.html', 'roast_live.
     assert.equal(hash(body), hash(readFileSync(filename)), `Deployment content mismatch: ${filename}`);
     console.log(`PASS deployed content: ${filename}`);
 }
+const missing = request('/bean.html', ['--output','NUL','--write-out','%{http_code}']);
+assert.equal(missing.trim(),'404');
+assert.match(request('/sitemap.xml'), /<urlset /);
 const headers = request('/index.html', ['--head']);
 for (const expected of [/x-content-type-options:\s*nosniff/i, /x-frame-options:\s*DENY/i, /content-security-policy:\s*object-src 'none'/i]) {
     assert.match(headers, expected);

@@ -22,7 +22,7 @@ export const getDocs=async name=>({forEach:fn=>name==='coffee_roasts'&&fn({id:re
 const server = http.createServer(async (req, res) => {
     try {
         const requested = new URL(req.url, 'http://local').pathname;
-        const target = path.resolve(root, '.' + requested);
+        const target = path.resolve(root, requested==='/bean.html'?'bean-template.html':'.' + requested);
         if (!target.startsWith(root + path.sep) || !/\.(html|js|css|webp)$/.test(target) || /(?:^|\/)(?:scratch|node_modules|docs|tests|\.)/.test(requested)) {
             res.writeHead(403); return res.end();
         }

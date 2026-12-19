@@ -25,7 +25,7 @@ class Element {
     querySelectorAll() { return []; }
 }
 async function page(file, records = [], search = '', settings = []) {
-    const html = read(file), elements = new Map(), callbacks = [], calls = [];
+    const html = read(file==='bean.html'?'bean-template.html':file), elements = new Map(), callbacks = [], calls = [];
     for (const tag of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
         elements.set(tag[1], new Element(/class="[^"]*\bhidden\b/.test(tag[0])));
     }
