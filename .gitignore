@@ -29,3 +29,8 @@ cloudflare-worker/worker-configuration.d.ts
 scratch/
 *-debug.log
 .vercel
+*.xlsx
+CoffeeBackups/
+coffee-*.json
+*.sha256
+*.verified

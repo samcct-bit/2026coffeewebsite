@@ -33,7 +33,7 @@ export function mountRecovery(open, store, records, changed) {
             node('p','可找回已移除批次。復原只會存入私有草稿，公開豆單維持原狀。'), options, status, versions);
         dialog.showModal();
         try {
-            const ids = await store.historyIds();
+            const entries = await store.historyIds(true);
             if (session !== generation) return;
             const batches = new Map(records().map(row => [row.id, row.beanName]));
             const input = node('input','');
@@ -41,17 +41,34 @@ export function mountRecovery(open, store, records, changed) {
             input.style.cssText = 'color:#111;width:100%;padding:8px;margin:8px 0';
             const select = node('select','');
             select.style.cssText = input.style.cssText;
-            select.add(new Option('選取備份或現有批次',''));
-            for (const id of new Set([...ids,...batches.keys()])) {
-                select.add(new Option((batches.get(id) || '已移除') + ' · ' + id, id));
+            const groups={missing:'待補豆名',failed:'失敗批次',published:'舊版公開紀錄',other:'其他備份及現有批次'};
+            const index=new Map(entries.map(row=>typeof row==='string'?[row,{}]:[row.id,row]));
+            for (const id of batches.keys()) if(!index.has(id)) index.set(id,{});
+            const category=node('select','');
+            category.style.cssText=input.style.cssText;
+            category.setAttribute('aria-label','歷史分類');
+            category.add(new Option('全部分類（'+index.size+'）',''));
+            for (const [key,name] of Object.entries(groups)) {
+                const count=[...index.values()].filter(r=>(r.category||'other')===key).length;
+                if(count) category.add(new Option(name+'（'+count+'）',key));
             }
+            function populate() {
+                select.replaceChildren(new Option('選取備份或現有批次',''));
+                for(const [id,row] of index) {
+                    if(category.value && category.value!==(row.category||'other')) continue;
+                    select.add(new Option([row.date,batches.get(id)||groups[row.category]||'已移除',id].filter(Boolean).join(' · '),id));
+                }
+            }
+            populate();
             select.setAttribute('aria-label','備份批次');
             input.setAttribute('aria-label','批次 ID');
             let request = 0;
             function reset() { request++; versions.replaceChildren(); status.textContent = '請選擇要查看的版本類型。'; }
             select.onchange = () => { input.value = select.value; reset(); };
             input.oninput = () => { select.value = ''; reset(); };
-            options.append(select,input,button('公開版歷史',()=>load('public')),button('私有草稿歷史',()=>load('draft')));
+            category.onchange=()=>{input.value='';populate();reset();};
+            options.append(category,select,input,button('公開版歷史',()=>load('public')),button('私有草稿歷史',()=>load('draft')));
+            options.append(node('p','待補豆名、失敗批次及舊版紀錄請選「公開版歷史」。封存僅限管理員查看。'));
             reset();
             async function load(kind, cursor) {
                 const id = input.value.trim();
@@ -69,16 +86,32 @@ export function mountRecovery(open, store, records, changed) {
                     for (const item of page.items) {
                         const r = item.record;
                         const date = item.archivedAt.toDate().toLocaleString('zh-TW',{timeZone:'Asia/Taipei'});
-                        const reason = {remove:'移除',edit:'編輯',publish:'發布',discard:'捨棄',restore:'復原'}[item.action] || '發布';
+                        const reason = {migration:'資料整理',remove:'移除',edit:'編輯',publish:'發布',discard:'捨棄',restore:'復原'}[item.action] || '發布';
                         const card = node('div','');
                         card.style.cssText = 'padding:14px 0;border-top:1px solid #79644b';
+                        const name=node('input','');
+                        if (!r.beanName?.trim()) {
+                            name.placeholder='確認原始資料後補填豆名';
+                            name.maxLength=240;
+                            name.style.cssText=input.style.cssText;
+                            card.append(name);
+                        }
+                        if (item.action==='migration') {
+                            const details=node('details','');
+                            const raw=node('pre',JSON.stringify(r,null,2));
+                            raw.style.cssText='white-space:pre-wrap;max-height:230px;overflow:auto';
+                            details.append(node('summary','查看封存原始資料'),raw);
+                            card.append(details);
+                        }
                         const restore = button('復原為私有草稿', async () => {
-                            if (!valid() || !confirm('將「'+r.beanName+'」'+date+' 的備份復原為私有草稿？'+
+                            const title=r.beanName?.trim()||name.value.trim();
+                            if(!title){name.focus();status.textContent='請先補上豆名';return;}
+                            if (!valid() || !confirm('將「'+title+'」'+date+' 的備份復原為私有草稿？'+
                                 (expected.hasDraft ? '目前草稿會先備份再取代。' : '')+'不會自動發布。')) return;
                             restore.disabled = true;
                             dialog.querySelectorAll('button,select,input').forEach(el => el.disabled = true);
                             try {
-                                const saved = await store.restore(id,kind,item.version,expected);
+                                const saved = await store.restore(id,kind,item.version,expected,title);
                                 if (session !== generation) return;
                                 dialog.close();
                                 await changed(saved,'已復原為私有草稿，請先比對再發布。');
@@ -88,7 +121,7 @@ export function mountRecovery(open, store, records, changed) {
                                 if (valid()) dialog.querySelectorAll('button,select,input').forEach(el => el.disabled = false);
                             }
                         });
-                        card.append(node('strong', r.roastDate+' · '+r.beanName),
+                        card.append(node('strong', r.roastDate+' · '+(r.beanName||'待補豆名')),
                             node('p', date+' · '+reason+'前 · 公開版次 '+item.publicationRevision),
                             node('p',[r.flavorTop,r.flavorMid,r.flavorBase].filter(Boolean).join(' ／ ') || '尚無風味描述'),
                             node('p',[r.rorPhotoEvidence && '含照片', r.rorDatapointsJson && '含曲線欄位'].filter(Boolean).join(' · ')),restore);

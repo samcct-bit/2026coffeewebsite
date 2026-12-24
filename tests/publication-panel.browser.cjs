@@ -61,7 +61,7 @@ const server = http.createServer(async (req, res) => {
         assert.deepEqual(await page.evaluate(()=>window.shelfResult),{key:'g-測試莊園',listed:false,rank:2,representative:'publication-ui-test'});
         await page.click('#shelf > button');
         await page.click('#open-recovery');
-        await page.selectOption('#recovery select','deleted-id');
+        await page.selectOption('#recovery select[aria-label=備份批次]','deleted-id');
         await page.getByText('私有草稿歷史',{exact:true}).click();
         await page.locator('#recovery strong').waitFor();
         assert.equal(await page.locator('#recovery strong b').count(),0);

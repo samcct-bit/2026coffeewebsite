@@ -21,11 +21,14 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             publicationRevision: kind === 'draft' ? value.basePublishedRevision : publishedRevision(value)
         });
     }
-    async function historyIds() {
+    async function historyIds(withCategories = false) {
         await authenticate();
         const markers = await Promise.all(['coffee_publication_history','coffee_draft_history']
             .map(name => getDocs(collection(db, name))));
-        return [...new Set(markers.flatMap(s => s.docs.map(item => item.id)))].sort();
+        const ids=[...new Set(markers.flatMap(s => s.docs.map(item => item.id)))].sort();
+        if (!withCategories) return ids;
+        const legacy=new Map(markers[0].docs.map(item=>[item.id,item.data()]));
+        return ids.map(id=>({id,category:legacy.get(id)?.legacyCategory,date:legacy.get(id)?.roastDate}));
     }
     async function history(id, kind, cursor = null) {
         await authenticate();
@@ -35,11 +38,16 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
         return { items: page.docs.map(s => ({ ...s.data(), version: s.id })),
             next: page.size === 10 ? page.docs.at(-1) : null };
     }
-    async function restore(id, kind, version, expected) {
+    async function restore(id, kind, version, expected, suppliedName = '') {
         await authenticate();
         const snapshot = await getDoc(doc(historyRef(id, kind), 'versions', checkedId(version)));
         if (!snapshot.exists()) throw new Error('找不到指定備份');
-        return save(id, { ...snapshot.data().record, id }, expected, 'restore');
+        const record={ ...snapshot.data().record, id };
+        if (!record.beanName?.trim()) {
+            if(!suppliedName.trim() || suppliedName.trim().length>240) throw Error('請先補上 240 字以內的豆名');
+            record.beanName=suppliedName.trim();
+        }
+        return save(id, record, expected, 'restore');
     }
     function checkedId(id) {
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(id)) throw new Error('批次 ID 格式不正確');

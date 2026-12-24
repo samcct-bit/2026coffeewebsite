@@ -179,6 +179,26 @@ test('公開刪除必須同步建立正確封存，不能重用舊版本', async
     await assertFails(deleteDoc(ref));
 });
 
+test('舊版待補名封存僅管理員可讀，復原須補名且不改原始內容', async()=>{
+    const id='legacy-blank', kind='public', version='legacy-20261219';
+    const marker='coffee_publication_history/'+id, path=marker+'/versions/'+version;
+    const record={id,beanName:'',roastDate:'2026-10-30',tagsJson:'["old"]',imagesJson:'["image"]'};
+    await env.withSecurityRulesDisabled(async ctx=>{
+        const db=ctx.firestore();
+        await setDoc(doc(db,marker),{version,legacyCategory:'missing',roastDate:record.roastDate});
+        await setDoc(doc(db,path),{record,action:'migration',archivedAt:serverTimestamp(),publicationRevision:0});
+    });
+    await assertFails(getDoc(doc(publicDb,marker)));
+    await assertFails(getDoc(doc(publicDb,path)));
+    assert.equal((await service.historyIds(true)).find(row=>row.id===id).category,'missing');
+    await assert.rejects(service.restore(id,kind,version,service.newContext()),/補上/);
+    const restored=await service.restore(id,kind,version,service.newContext(),'補登豆款');
+    assert.equal(restored.beanName,'補登豆款');
+    assert.equal(restored.imagesJson,record.imagesJson);
+    assert.equal(restored._workspace.hasDraft,true);
+    assert.equal((await getDoc(doc(publicDb,'coffee_roasts',id))).exists(),false);
+    assert.deepEqual((await getDoc(doc(adminDb,path))).data().record,record);
+});
 test('已移除批次可分別復原公開版和含照片的私有草稿，版本競爭會停止', async () => {
     const id = 'removed-batch';
     const old = await seed(id);
