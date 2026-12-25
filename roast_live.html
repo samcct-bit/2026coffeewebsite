@@ -36,6 +36,8 @@
     </script>
 
     <style>
+        #quick,#quick label,#quick input,#quick form{min-width:0;max-width:100%}
+        @media(max-width:640px){#quick input,#quick button{min-height:44px;font-size:16px}#quick-plan{grid-template-columns:1fr 1fr}#quick-plan label:first-child{grid-column:span 2}}
         body {
             background-color: #fbfaf7; /* 古董象牙白 */
             background-image: 
@@ -188,7 +190,7 @@
     <!-- 2. 主版面 -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
-        <div class="lg:col-span-12" id="quick"></div>
+        <div class="lg:col-span-12 min-w-0" id="quick"></div>
         <!-- 左欄：輸入表單與網格 (col-6) -->
         <section class="lg:col-span-6 flex flex-col gap-6">
             <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-xl relative" id="form-container">
@@ -473,6 +475,11 @@
         import { publicationStore } from './js/publication_store.js';
         import { taipeiDay, pointView, readGrid, editEvents } from './js/roast_grid.js';
         import { mountQuick } from './js/quick.js';
+        import {planFields,readPlan} from './js/day_plan.js';
+        const livePlan=document.createElement('div');
+        livePlan.className='col-span-full grid gap-3 sm:grid-cols-3 text-sm';
+        document.getElementById('form-date').parentElement.after(livePlan);
+        planFields(livePlan,{},true);
         let readEvents = () => [];
         import { attachPhoto } from './js/photo_curve.js';
 
@@ -650,6 +657,7 @@
                     setSelectValueSafely(document.getElementById("form-machine"), data.machine);
                     document.getElementById('form-green-lot').value=data.greenLotId || '';
                     document.getElementById("form-date").value = data.roastDate || taipeiDay();
+                    planFields(livePlan,data);
                     document.getElementById("form-process").value = data.process || "";
                     document.getElementById("form-altitude").value = data.altitude || "";
                     document.getElementById("form-variety").value = data.variety || "";
@@ -1053,6 +1061,7 @@
                 origin: origin,
                 machine: machine,
                 roastDate: date,
+                ...readPlan(livePlan),
                 process: document.getElementById("form-process").value || "",
                 altitude: document.getElementById("form-altitude").value || "",
                 variety: document.getElementById("form-variety").value || "",

@@ -1,5 +1,6 @@
 import { getAdminToken, mountAdminUI } from './admin_auth.js';
 import { publicationStore } from './publication_store.js';
+import {batchLabel} from './day_plan.js';
 import { cuppingStore } from './cupping_store.js';
 import { blankForm, CATEGORIES, CATEGORY_NAMES, ROUNDS, compareReference, developmentSeconds, profileCandidates, evidenceProblems, buildSensoryProfile, roastFingerprint } from './cupping_model.js';
 const $ = id => document.getElementById(id);
@@ -129,7 +130,7 @@ async function refresh() {
     const selectedId = batch?.id || new URL(location.href).searchParams.get('id') || '';
     const data = await publicationStore.list(); batches = data;
     $('cupping-batch').replaceChildren(); const empty = element('option', '請選擇烘焙批次'); empty.value = ''; $('cupping-batch').append(empty);
-    for (const item of batches) { const option = element('option', `${item.roastDate}｜${item.beanName}`); option.value = item.id; $('cupping-batch').append(option); }
+    for (const item of batches) { const option = element('option', batchLabel(item)+'｜'+item.beanName); option.value = item.id; $('cupping-batch').append(option); }
     $('cupping-batch').value = batches.some(item => item.id === selectedId) ? selectedId : ''; await chooseBatch($('cupping-batch').value);
     if (selectedId && !batch) message('指定批次不存在，沒有自動改選其他豆款。');
 }

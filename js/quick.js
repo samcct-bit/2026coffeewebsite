@@ -1,5 +1,5 @@
-import {reviewPhoto} from './quick_review.js';
 import {taipeiDay} from './roast_grid.js';
+import {planFields,readPlan,batchLabel,numberOf} from './day_plan.js';
 
 async function queue(method, value) {
     const db=await new Promise((resolve,reject)=>{
@@ -64,6 +64,9 @@ export function mountQuick(store) {
       <form class="grid gap-3 md:grid-cols-3">
         <label>豆名<input required maxlength="240" name="bean" class="border rounded p-2 block w-full" placeholder="可沿用上鍋豆名"></label>
         <label>烘焙日期<input required type="date" name="day" class="border rounded p-2 block w-full"></label>
+        <button type="button" id="quick-now" class="border rounded-xl">填入現在日期與時間</button>
+        <div id="quick-plan" class="grid grid-cols-3 gap-2 md:col-span-3"></div>
+        <small class="md:col-span-3">鍋次依本機紀錄或後台帶入，可修改。補登請填實際入豆時間。養豆預設 7 天，清空可關閉提醒。</small>
         <label>設備（選填）<input maxlength="100" name="machine" list="quick-machines" class="border rounded p-2 block w-full" placeholder="沿用相同機型名稱"></label>
         <datalist id="quick-machines"><option>盧貝斯1kg全熱風</option><option>楊家 0.5kg 半熱風</option><option>Tank-200</option></datalist>
         <label>生豆 lot（選填）<input maxlength="100" name="greenLot" class="border rounded p-2 block w-full" placeholder="生豆批號，供後續杯測對照"></label>
@@ -76,14 +79,36 @@ export function mountQuick(store) {
       <p role="status" class="my-2"></p><div id="quick-list"></div></details>`;
     const form=root.querySelector('form'),fields=form.elements, list=root.querySelector('#quick-list');
     const status=root.querySelector('[role=status]');
-    fields.day.value=taipeiDay();
+    const params=new URLSearchParams(location.search),plan=root.querySelector('#quick-plan');
+    planFields(plan,{},true);
+    fields.day.value=params.get('day')||taipeiDay();
+    if(!fields.day.value)fields.day.value=taipeiDay();
+    const key=()=>'coffee.next.'+fields.day.value;
+    function last(){
+        let local=0;
+        try{local=numberOf({batchNumber:localStorage.getItem(key())});}catch{}
+        const cloud=params.get('day')===fields.day.value?numberOf({batchNumber:params.get('batch')})-1:0;
+        return Math.max(local,cloud);
+    }
+    function suggest(){
+        fields.batchNumber.value=numberOf({batchNumber:last()+1})||'';
+        fields.roastTime.value='';
+    }
+    suggest();
+    fields.day.onchange=suggest;
+    root.querySelector('#quick-now').onclick=()=>{
+        const now=new Date();
+        if(fields.day.value!==taipeiDay(now)){fields.day.value=taipeiDay(now);suggest();}
+        fields.roastTime.value=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Taipei',hourCycle:'h23'});
+    };
+    if(location.hash==='#quick')root.scrollIntoView();
     const render=async()=>{
         const items=await queue('getAll');
         list.replaceChildren();
         for(const item of items){
             const line=document.createElement('div'),remove=document.createElement('button');
             line.className='py-2 border-t';
-            line.textContent=item.roastDate+' · '+item.beanName+' · '+new Date(item.createdLocal).toLocaleTimeString('zh-TW')+(item.rorPhotoEvidence?' · 有照片':'')+'　';
+            line.textContent=batchLabel(item)+' · '+item.beanName+(item.rorPhotoEvidence?' · 有照片':'')+'　';
             remove.textContent='移除本機副本';
             remove.onclick=()=>run(async()=>{
                 if(confirm('確定移除這筆本機待送紀錄？未同步的資料無法復原。'))await queue('delete',item.id);
@@ -128,7 +153,7 @@ export function mountQuick(store) {
         if(!file){status.textContent='';return;}
         clear.hidden=false;
         status.textContent='正在辨識照片…';
-        const preview=await photoEvidence(file,true);
+        const [preview,{reviewPhoto}]=await Promise.all([photoEvidence(file,true),import('./quick_review.js')]);
         photo=preview.photo;
         review=await reviewPhoto(host,preview.source,photo);
         host.hidden=false;
@@ -147,14 +172,21 @@ export function mountQuick(store) {
             if(review && !confirm(fields.photoOnly.checked
                 ? '確認只儲存基本資料與照片，不帶入事件、曲線或風火？'
                 : '已核對照片、事件、ROR 與風火，確認存到本機待送？'))return;
+            const values=readPlan(plan);
+            if(values.batchNumber && values.batchNumber<=last()&&!confirm('這個鍋次可能已用過，仍要另存一筆嗎？')){
+                status.textContent='已取消，請核對鍋次。';
+                return;
+            }
             status.textContent='正在儲存…';
             const id='roast_quick_'+crypto.randomUUID();
-            await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,
+            await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,...values,
                 roastDate:fields.day.value,origin:'',process:'',machine:fields.machine.value.trim()||'未提供',roastLevel:'未提供',
                 greenLotId:fields.greenLot.value.trim(),
                 ...(photo?{rorPhotoEvidence:photo}:{}),rorDatapointsJson:'[]',timelineActionsJson:'[]',...reviewed});
             resetPreview();
             fields.image.value='';
+            try{localStorage.setItem(key(),String(Math.max(last(),values.batchNumber||0)));}catch{}
+            suggest();
             status.textContent='已存本機，可沿用豆名記下一鍋。';
         });
     };

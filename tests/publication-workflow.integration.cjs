@@ -28,7 +28,7 @@ async function seed(id) {
 }
 test('AI 草稿不改公開版，只有管理員能讀取草稿', async () => {
     const old = await seed('flow-ai');
-    const draft = await service.save(old.id, { ...old, flavorTop: '新 AI 草稿', storyCopy: '未審核內容' }, old._workspace, 'ai');
+    const draft = await service.save(old.id, { ...old, roastTime:'08:10',batchNumber:3,restDays:7, flavorTop: '新 AI 草稿', storyCopy: '未審核內容' }, old._workspace, 'ai');
     assert.equal(draft._workspace.hasDraft, true);
     assert.equal((await getDoc(doc(publicDb, 'coffee_roasts', old.id))).data().flavorTop, roast.flavorTop);
     await assertFails(getDoc(doc(publicDb, 'coffee_roast_drafts', old.id)));
@@ -54,6 +54,8 @@ test('審核發布是交易，公開快照移除內部資料並保留上一版',
     assert.equal(published._workspace.hasDraft, false);
     const snapshot = (await getDoc(doc(publicDb, 'coffee_roasts', draft.id))).data();
     assert.equal(snapshot.publicationRevision, 1);
+    assert.deepEqual([published.roastTime,published.batchNumber,published.restDays],['08:10',3,7]);
+    for(const key of ['roastTime','batchNumber','restDays'])assert.equal(Object.hasOwn(snapshot,key),false);
     assert.equal(snapshot.flavorTop, '新AI草稿');
     assert.equal(snapshot.cuppingScore, 0);
     assert.equal(snapshot.supplierCuppingNotes, undefined);

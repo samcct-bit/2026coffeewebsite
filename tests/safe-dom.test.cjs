@@ -36,7 +36,7 @@ function run(file, name, end, globals) {
     const stop = source.indexOf(end, start);
     assert.ok(stop > start);
     const elements = {};
-    const sandbox = vm.createContext({ SafeDOM, URL, encodeURIComponent,
+    const sandbox = vm.createContext({ SafeDOM, URL, encodeURIComponent, batchLabel:r=>r.roastDate||'',
         document: { getElementById: id => elements[id] ||= new Element(), createElement: () => new Element(), querySelectorAll: () => [] },
         ...globals });
     vm.runInContext(source.slice(start, stop), sandbox);

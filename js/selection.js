@@ -96,8 +96,13 @@
         if (location.hash === '#brewing') el('brewing').open = true;
         window.addEventListener('hashchange',()=>{if(location.hash==='#brewing') el('brewing').open=true;});
     }
+    // The menu replaces its published records on refresh. Reuse analysis across filter changes.
+    const descriptions=new WeakMap();
     function results(beans,state) {
-        const list = beans.map(bean=>({...bean,...describe(bean)}));
+        const list = beans.map(bean=>{
+            if(!descriptions.has(bean))descriptions.set(bean,describe(bean));
+            return {...bean,...descriptions.get(bean)};
+        });
         for(const [id,key] of [['origin','country'],['roast','roast']]) {
             const options = [...new Set(list.map(b=>b[key]).filter(Boolean))];
             const select = el(id);

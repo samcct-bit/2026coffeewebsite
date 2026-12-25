@@ -43,6 +43,12 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  });
  await p.goto(base+'/roast_live.html');
  await p.fill('#quick [name=bean]','測試咖啡');
+ assert.equal(await p.inputValue('#quick [name=batchNumber]'),'1');
+ assert.equal(await p.inputValue('#quick [name=restDays]'),'7');
+ await p.click('#quick-now');
+ assert.match(await p.inputValue('#quick [name=roastTime]'),/^\d\d:\d\d$/);
+ await p.fill('#quick [name=roastTime]','08:15');
+ await p.fill('#quick [name=restDays]','5');
  const fixture=process.argv[2];
  const file='#quick [type=file]',submit='#quick [type=submit]';
  const status=msg=>p.waitForFunction(s=>document.querySelector('#quick [role=status]').textContent.includes(s),msg);
@@ -91,6 +97,10 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.waitForSelector('#quick a');
  assert.equal(await p.locator('#quick-list button').count(),0);
  const verified=await p.evaluate(()=>JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('roast_'))]));
+ assert.equal(verified.batchNumber,1);
+ assert.equal(verified.roastTime,'08:15');
+ assert.equal(verified.restDays,5);
+ assert.equal(await p.inputValue('#quick [name=batchNumber]'),'2');
  assert.equal(verified.tpTemp,91.5);
  assert.equal(verified.fcTime,'08:24');
  assert.equal(verified.dtrRatio,'20.0%');

@@ -15,6 +15,8 @@ export function eligible(r) {
         && !/Failed/i.test(r.status || '');
 }
 export function groupRecords(records, settings, compare = compareRecords) {
+    const scores=new WeakMap();
+    const order=compare===compareRecords?(a,b)=>compareRecords(a,b,scores):compare;
     const groups = new Map();
     for (const record of records) {
         if (!eligible(record)) continue;
@@ -32,24 +34,27 @@ export function groupRecords(records, settings, compare = compareRecords) {
         const preferred = config?.representative || '';
         const byDate = (a,b) => String(b.roastDate||'').localeCompare(String(a.roastDate||'')) || b.id.localeCompare(a.id);
         batches.sort(byDate);
-        const automatic = [...batches].sort((a,b) => Number(!!a.classic)-Number(!!b.classic) || compare(a,b))[0];
+        const automatic = [...batches].sort((a,b) => Number(!!a.classic)-Number(!!b.classic) || order(a,b))[0];
         const chosen = batches.find(b=>b.id===preferred);
         return {key,name,rank,listed,version,batches,automatic,representative:chosen?.id || '',best:chosen || automatic};
     });
 }
-export function compareRecords(a,b) {
+export function compareRecords(a,b,scores=new WeakMap()) {
     const managed = r => Number.isInteger(r.publicationRevision) && r.publicationRevision>0;
     if(managed(a)!==managed(b)) return managed(a)?-1:1;
     if(managed(a)) return (b.publishedAt?.seconds||0)-(a.publishedAt?.seconds||0)
         || (b.publishedAt?.nanoseconds||0)-(a.publishedAt?.nanoseconds||0) || b.id.localeCompare(a.id);
     const score = r => {
+        if(scores.has(r))return scores.get(r);
         let points = r.rorDatapoints;
         if(!Array.isArray(points)) {
             try { points=JSON.parse(r.rorDatapointsJson||'[]'); } catch { points=[]; }
         }
-        return globalThis.window?.GansingKimAI?.calculateRORQualityScore({
+        const result=globalThis.window?.GansingKimAI?.calculateRORQualityScore({
             rorPoints:Array.isArray(points)?points:[], dtr:r.dtrRatio||'', lossRatio:r.lossRatio||''
         }) || 0;
+        scores.set(r,result);
+        return result;
     };
     const optimized = r => Number(/Optimized/.test(r.status) || r.beanName.includes('優化'));
     return score(b)-score(a) || optimized(b)-optimized(a) || (parseFloat(b.cuppingScore)||0)-(parseFloat(a.cuppingScore)||0)

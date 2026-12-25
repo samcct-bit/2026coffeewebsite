@@ -302,6 +302,7 @@
 
     <!-- 2. 主資料庫版面 -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <section hidden id="day-board" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 md:p-6"></section>
         
         <!-- 左欄：歷史曲線篩選與列表 (col-4) -->
         <section class="lg:col-span-4 flex flex-col gap-6">
@@ -476,6 +477,16 @@
         import { mountShelf } from './js/shelf_panel.js';
         import { renderPublicationPanel } from './js/publication_panel.js';
         import { comparisonPanel } from './js/comparison_panel.js';
+        import {planFields,readPlan,batchLabel} from './js/day_plan.js';
+        import {dayBoard} from './js/day_board.js';
+        const editPlan=document.createElement('div');
+        editPlan.className='col-span-full grid gap-3 sm:grid-cols-3 text-sm';
+        document.getElementById('edit-roastDate').parentElement.after(editPlan);
+        const board=dayBoard(document.getElementById('day-board'),id=>{
+            showRecordDetail(id);
+            document.getElementById('dashboard-detail').scrollIntoView({block:'start'});
+        },openEditModal,async id=>(await import('./js/cupping_store.js')).cuppingStore.list(id));
+        let generation=0;
         let comparison;
         function calibrationFor(record) {
             if (!record || comparison?.id!==record.id) return {};
@@ -497,6 +508,7 @@
 
         // 2. 初始化渲染頁面
         async function refreshCoffeeWorkspace(preferredId) {
+            const token=++generation;
             // 更新網頁上的雲端連線狀態燈號
             const statusBadge = document.getElementById("cloud-status");
             if (statusBadge) {
@@ -507,15 +519,20 @@
             try {
                 // 從 Cloud Firestore 取得全部烘焙批次，並依日期遞減排序
                 const fetchedRecords = await publicationStore.list();
+                if(token!==generation)return;
 
                 // 頁面載入只讀：種子資料匯入必須由已登入管理員明確操作。
                 roastingDatabase = fetchedRecords;
+                board(roastingDatabase);
 
                 if (statusBadge) {
                     statusBadge.innerText = "🟢 雲端已連線 (my-teaching-tools-01)";
                     statusBadge.className = "bg-green-500/10 border border-green-500/20 text-green-500 text-[9px] tracking-widest px-2.5 py-1 rounded-full font-serif";
                 }
             } catch (err) {
+                if(token!==generation)return;
+                roastingDatabase=[];
+                board(null);
                 showRecordDetail(null, '無法讀取批次，請重新登入或重試');
                 console.error("[-] Cloud Firestore 連線失敗: ", err);
                 if (statusBadge) {
@@ -532,21 +549,29 @@
         mountRecovery(document.getElementById('open-recovery'), publicationStore, () => roastingDatabase, workspaceChanged);
         mountShelf(document.getElementById('open-shelf'), () => roastingDatabase, publicationStore.shelf);
         window.addEventListener('coffee-logout', () => {
+            generation++;
+            board(null);
             roastingDatabase = [];
             showRecordDetail(null, '請登入管理員');
         });
-        refreshCoffeeWorkspace();
         async function workspaceChanged(record, message) {
             await refreshCoffeeWorkspace(record?.id);
             alert(message);
         }
 
         // 3. 渲染歷史列表
-        function renderRecordsList() {
+        function renderRecordsList(limit) {
             const list = document.getElementById("records-list");
+            limit=limit||list.pageSize||16;
+            list.pageSize=limit;
             list.innerHTML = "";
             
-            roastingDatabase.forEach(rec => {
+            const query=(document.getElementById('search-input').value||'').trim().toLowerCase();
+            const matches=roastingDatabase.filter(r=>!query||[r.beanName,r.origin,r.machine,r.roastLevel,batchLabel(r)]
+                .some(value=>String(value||'').toLowerCase().includes(query)));
+            const visible=matches.slice(0,limit);
+            if(matches.includes(selectedRecord)&&!visible.includes(selectedRecord))visible.unshift(selectedRecord);
+            visible.forEach(rec => {
                 const card = document.createElement("div");
                 card.className = `glass-card p-4 rounded-xl cursor-pointer transition-all border ${selectedRecord && selectedRecord.id === rec.id ? 'border-brass-gold bg-brass-gold/5' : 'border-white/5 hover:border-brass-gold/30'}`;
                 card.addEventListener('click', () => showRecordDetail(rec.id));
@@ -554,7 +579,7 @@
                 card.innerHTML = `
                     <div class="flex justify-between items-start mb-1.5">
                         <span class="text-[9px] text-brass-gold tracking-widest font-serif">${SafeDOM.escapeHTML(rec.origin || '未分類')} · ${SafeDOM.escapeHTML(rec.roastLevel || '未知焙度')}</span>
-                        <span class="text-[9px] text-gray-500 font-mono">${SafeDOM.escapeHTML(rec.roastDate || '')}</span>
+                        <span class="text-xs text-gray-400 font-mono">${SafeDOM.escapeHTML(batchLabel(rec))}</span>
                     </div>
                     <h4 class="text-white font-serif font-bold text-sm tracking-wide line-clamp-1 mb-2">${SafeDOM.escapeHTML(rec.beanName || '(未命名紀錄)')}</h4>
                     <p class="text-[10px] mb-2 text-amber-200">${rec._workspace?.hasDraft ? '待審核草稿' : '已發布'}</p>
@@ -601,6 +626,13 @@
                 }
                 list.appendChild(card);
             });
+            if(matches.length>visible.length){
+                const more=document.createElement('button');
+                more.className='w-full p-3 text-brass-gold';
+                more.textContent='顯示更多（還有 '+(matches.length-visible.length)+' 鍋）';
+                more.onclick=()=>renderRecordsList(limit+16);
+                list.appendChild(more);
+            }
         }
 
         // 4. 展示單一烘焙紀錄之詳細數據與繪製 ROR
@@ -664,7 +696,7 @@
             // 更新詳細數據顯示
             document.getElementById("detail-origin-roast").innerText = `${rec.origin} · ${rec.roastLevel}`;
             document.getElementById("detail-bean-name").innerText = rec.beanName;
-            document.getElementById("detail-machine-date").innerText = `烘豆機: ${rec.machine} | 烘焙日期: ${rec.roastDate}`;
+            document.getElementById("detail-machine-date").innerText = `烘豆機: ${rec.machine} | 烘焙日期: ${batchLabel(rec)}`;
             document.getElementById("detail-dtr").innerText = rec.dtrRatio || '未提供';
             document.getElementById("detail-loss").innerText = rec.lossRatio || '未提供';
 
@@ -904,21 +936,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
 
         // 9. 過濾功能
         function filterRecords() {
-            const query = document.getElementById("search-input").value.toLowerCase();
-            const cards = document.getElementById("records-list").children;
-            
-            roastingDatabase.forEach((rec, idx) => {
-                const match = rec.beanName.toLowerCase().includes(query) || 
-                              rec.origin.toLowerCase().includes(query) || 
-                              rec.machine.toLowerCase().includes(query) ||
-                              rec.roastLevel.toLowerCase().includes(query);
-                
-                if (match) {
-                    cards[idx].classList.remove("hidden");
-                } else {
-                    cards[idx].classList.add("hidden");
-                }
-            });
+            renderRecordsList(16);
         }
 
         // 10. 資料庫備份與導入
@@ -1122,6 +1140,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             document.getElementById("edit-roastLevel").value = selectedRecord.roastLevel || "淺焙";
             setSelectValueSafely(document.getElementById("edit-machine"), selectedRecord.machine);
             document.getElementById("edit-roastDate").value = selectedRecord.roastDate || "";
+            planFields(editPlan,selectedRecord);
             document.getElementById("edit-process").value = selectedRecord.process || "";
             document.getElementById("edit-altitude").value = selectedRecord.altitude || "";
             document.getElementById("edit-variety").value = selectedRecord.variety || "";
@@ -1170,6 +1189,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                 'storyCopy', 'brewTemp', 'brewMethod'];
             fields.forEach(field => { edited[field] = document.getElementById('edit-' + field).value; });
             edited.greenBeanSourceUrl = document.getElementById('edit-sourceUrl').value;
+            Object.assign(edited,readPlan(editPlan));
             edited.supplierCuppingNotes = document.getElementById('edit-supplierNotes').value;
             for (const field of ['cuppingScore', 'chargeMassG', 'dropMassG']) {
                 edited[field] = parseFloat(document.getElementById('edit-' + field).value) || 0;

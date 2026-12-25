@@ -11,7 +11,7 @@ const fakeStore = [
     "const current=()=>workspaceRecord(id,pub,draft);",
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
-    "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current(),{...current(),id:'prior',roastDate:'2026-10-01'}],read:async()=>current(),",
+    "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current(),{...current(),id:'prior',roastDate:'2026-10-01',restDays:'',batchNumber:'',roastTime:''}],read:async()=>current(),",
     "shelf:{list:async()=>new Map(),save:async(g,changes)=>{window.shelfResult={key:g.key,...changes}}},",
     "historyIds:async()=>['deleted-id'],history:async()=>({items:[{version:'v1',archivedAt:new Date(),action:'remove',record:{beanName:'<b>已刪除</b>',roastDate:'2026-10-16'}}].map(x=>({...x,archivedAt:{toDate:()=>new Date()}}))}),",
     "restore:async(batch,kind,version)=>{window.recoveryArgs=[batch,kind,version];return current();},",
@@ -51,6 +51,36 @@ const server = http.createServer(async (req, res) => {
         page.on('dialog', dialog => dialog.accept());
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
+        await page.fill('#day-board input','2026-10-17');
+        assert.match(await page.innerText('#day-list'),/測試莊園/);
+        assert.match(await page.getAttribute('#day-board a','href'),/day=2026-10-17&batch=1#quick/);
+        await page.click('#day-board button:has-text("未排程")');
+        assert.equal(await page.locator('#day-list a').count(),2);
+        assert.equal(await page.getAttribute('#day-list a','href'),'./cupping.html?id=publication-ui-test');
+        await page.evaluate(async()=>{
+            const {dayBoard}=await import('./js/day_board.js');
+            const {roastFingerprint}=await import('./js/cupping_model.js');
+            const root=document.createElement('div');
+            root.id='test-board';
+            document.body.append(root);
+            const rows=['locked','draft','stale','error'].map(id=>({id,beanName:id,roastDate:'2020-01-01',restDays:3,batchNumber:1}));
+            const update=dayBoard(root,()=>{},()=>{},async id=>{
+                if(id==='error')throw Error('offline');
+                return [{batchId:id,status:id==='draft'?'draft':'locked',roastFingerprint:id==='stale'?'old':await roastFingerprint(rows.find(r=>r.id===id))}];
+            });
+            update(rows);
+            window.clearTestBoard=()=>{update(null);root.remove();};
+        });
+        await page.click('#test-board button:has-text("待杯測 3")');
+        const remaining=await page.innerText('#test-board #day-list');
+        assert.match(remaining,/杯測草稿/);
+        assert.match(remaining,/烘焙資料已變更/);
+        assert.match(remaining,/杯測狀態未確認/);
+        await page.click('#test-board button:has-text("已杯測 1")');
+        assert.match(await page.innerText('#test-board #day-list'),/已鎖定/);
+        await page.fill('#test-board input','2020-01-01');
+        assert.match(await page.innerText('#test-board #day-list'),/鍋次重複/);
+        await page.evaluate(()=>window.clearTestBoard());
         await page.click('#open-shelf');
         await page.fill('#shelf input','測試莊園');
         await page.click('#shelf details:visible summary');
@@ -70,6 +100,7 @@ const server = http.createServer(async (req, res) => {
         assert.deepEqual(await page.evaluate(()=>window.recoveryArgs),['deleted-id','draft','v1']);
         await page.click('#open-recovery');
         await page.evaluate(()=>window.dispatchEvent(new Event('coffee-logout')));
+        assert.equal(await page.locator('#day-board').textContent(),'');
         assert.equal(await page.locator('#recovery').isVisible(),false);
         assert.equal(await page.locator('#recovery').textContent(),'');
         await page.evaluate(()=>window.refreshCoffeeWorkspace());
@@ -104,7 +135,14 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await page.locator('#publication-panel img').count(), 0);
         await page.getByRole('button', { name: '編輯草稿', exact: true }).click();
         await page.locator('#edit-flavorTop').fill('人工修訂、可可');
+        await page.fill('#edit-modal [name=batchNumber]','5');
+        await page.fill('#edit-modal [name=roastTime]','09:10');
+        await page.fill('#edit-modal [name=restDays]','7');
         await page.locator('#edit-modal button[type=submit]').click();
+        await page.locator('#day-board button').filter({hasText:/待杯測 1|養豆中 1/}).first().waitFor();
+        await page.fill('#day-board input','2026-10-17');
+        assert.match(await page.innerText('#day-list'),/09:10 · 第 5 鍋/);
+        assert.match(await page.getAttribute('#day-board a','href'),/batch=6#/);
         await page.getByRole('button', { name: '審核並發布', exact: true }).waitFor();
         assert.equal(await page.evaluate(() => window.publicationTest.public().flavorTop), '原始花香');
         await page.getByRole('button', { name: '審核並發布', exact: true }).click();

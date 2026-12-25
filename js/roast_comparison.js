@@ -1,5 +1,6 @@
 import { groupId } from './catalogue.js';
 import { developmentSeconds, evidenceProblems, profileCandidates, compareReference } from './cupping_model.js';
+import { earlierSameDay,newest } from './day_plan.js';
 
 const text = v => String(v ?? '').normalize('NFC').trim().toLowerCase();
 const known = v => !['','設備','未提供','未知','無','-','n/a','未記錄'].includes(text(v));
@@ -41,12 +42,13 @@ export function match(a,b) {
     if (!(mass>0 && prior>0)) reasons.push('投豆量未填');
     if (mass>0 && prior>0 && Math.abs(mass-prior)/prior>0.1) reasons.push('投豆量差逾 10%');
     if (!b.roastDate || !a.roastDate || b.roastDate>a.roastDate) reasons.push('日期缺漏或較晚');
+    else if(b.roastDate===a.roastDate&&!earlierSameDay(b,a))reasons.push('同日批次無法確認較早烘焙');
     return {lot,bean,reasons,rank:(lot?8:0)+(bean?4:0)+(same('machine')?2:0)+(same('roastLevel')?1:0)};
 }
 export function candidates(a,rows) {
     return rows.filter(b=>b.id!==a.id && curve(b).valid>=2).map(b=>({b,...match(a,b)}))
         .sort((x,y)=>Number(!!x.reasons.length)-Number(!!y.reasons.length)||y.rank-x.rank||
-            String(y.b.roastDate).localeCompare(String(x.b.roastDate)));
+            newest(x.b,y.b));
 }
 export function compare(a,b,align=false) {
     const left=curve(a), right=curve(b);

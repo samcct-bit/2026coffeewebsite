@@ -1,5 +1,6 @@
 import { preparePayload, buildPublicSnapshot, publishedRevision, workspaceRecord, publicationProblems } from './publication_model.js';
 import { buildSensoryProfile } from './cupping_model.js';
+import {newest} from './day_plan.js';
 
 // SDK dependencies are injected so emulator tests exercise the same transactions as the browser.
 export function createPublicationService({ db, api, authenticate, uuid = () => crypto.randomUUID() }) {
@@ -73,7 +74,7 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
         published.forEach(snapshot => records.set(snapshot.id, { published: snapshot.data() }));
         drafts.forEach(snapshot => records.set(snapshot.id, { ...records.get(snapshot.id), draft: snapshot.data() }));
         return Array.from(records, ([id, item]) => workspaceRecord(id, item.published, item.draft))
-            .sort((a, b) => String(b.roastDate || '').localeCompare(String(a.roastDate || '')));
+            .sort(newest);
     }
     async function save(id, record, expected, source = 'manual') {
         const actor = await authenticate();

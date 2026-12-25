@@ -1,5 +1,6 @@
 import { candidates, compare, curve, calibration, evidence } from './roast_comparison.js';
 import { CATEGORY_NAMES } from './cupping_model.js';
+import {batchLabel} from './day_plan.js';
 
 function el(tag,text='',cls='') {
     const node=document.createElement(tag);
@@ -40,7 +41,7 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     root.replaceChildren();
     if (!record) return null;
     let chart,comparison,cup,active=true;
-    const choices=candidates(record,rows);
+    let choices;
     const details=el('details');
     details.style.overflowWrap='anywhere';
     const label=el('summary','歷史 ROR 比較與杯測校準','cursor-pointer font-serif text-brass-gold');
@@ -49,10 +50,14 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     select.style.maxWidth='100%';
     select.setAttribute('aria-label','歷史批次');
     select.add(new Option('選擇比較批次（可只查看本批杯測）',''));
-    for (const {b,lot,bean,reasons} of choices) {
-        const type=reasons.length?'僅供對照':lot?'同 lot':bean?'同款':'其他';
-        select.add(new Option([type,b.roastDate,b.beanName,b.machine,b.id].join(' · '),b.id));
-    }
+    details.addEventListener('toggle',()=>{
+        if(!details.open||choices)return;
+        choices=candidates(record,rows);
+        for (const {b,lot,bean,reasons} of choices) {
+            const type=reasons.length?'僅供對照':lot?'同 lot':bean?'同款':'其他';
+            select.add(new Option([type,batchLabel(b),b.beanName,b.machine,b.id].join(' · '),b.id));
+        }
+    });
     const align=el('input');
     align.type='checkbox';
     align.id='align-fc';
