@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
+    <link rel="manifest" href="./coffee.webmanifest">
+    <link rel="apple-touch-icon" href="./coffee-192.png">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>金成淬 · 職人烘焙日誌資料庫 | ALCHEMY OF REFINEMENT</title>
@@ -303,6 +305,7 @@
     <!-- 2. 主資料庫版面 -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         <section hidden id="day-board" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 md:p-6"></section>
+        <section hidden id="phone-reminders" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4"></section>
         
         <!-- 左欄：歷史曲線篩選與列表 (col-4) -->
         <section class="lg:col-span-4 flex flex-col gap-6">
@@ -485,7 +488,10 @@
         const board=dayBoard(document.getElementById('day-board'),id=>{
             showRecordDetail(id);
             document.getElementById('dashboard-detail').scrollIntoView({block:'start'});
-        },openEditModal,async id=>(await import('./js/cupping_store.js')).cuppingStore.list(id));
+        },openEditModal,async id=>(await import('./js/cupping_store.js')).cuppingStore.list(id),
+            publicationStore.reconcileReminder,publicationStore.watchDay,refreshCoffeeWorkspace);
+        import {mountPush} from './js/phone_push.js';
+        const phone=mountPush(document.getElementById('phone-reminders'));
         let generation=0;
         let comparison;
         function calibrationFor(record) {
@@ -524,6 +530,7 @@
                 // 頁面載入只讀：種子資料匯入必須由已登入管理員明確操作。
                 roastingDatabase = fetchedRecords;
                 board(roastingDatabase);
+                phone(true);
 
                 if (statusBadge) {
                     statusBadge.innerText = "🟢 雲端已連線 (my-teaching-tools-01)";
@@ -533,6 +540,7 @@
                 if(token!==generation)return;
                 roastingDatabase=[];
                 board(null);
+                phone(false);
                 showRecordDetail(null, '無法讀取批次，請重新登入或重試');
                 console.error("[-] Cloud Firestore 連線失敗: ", err);
                 if (statusBadge) {
@@ -551,6 +559,7 @@
         window.addEventListener('coffee-logout', () => {
             generation++;
             board(null);
+            phone(false);
             roastingDatabase = [];
             showRecordDetail(null, '請登入管理員');
         });

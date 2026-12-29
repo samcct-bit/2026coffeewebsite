@@ -9,10 +9,21 @@ const node=(tag,text,classes='')=>{
     return el;
 };
 const control='inline-flex items-center justify-center min-h-11 border border-white/20 px-3 rounded-xl text-sm';
-export function dayBoard(root,view,edit,listSessions){
-    let rows=[],day=taipeiDay(),today=day,tab='day',version=0;
+export function dayBoard(root,view,edit,listSessions,reconcile,watchDay,reload){
+    let stop,watched,remote;
+    function subscribe(){
+        if(!watchDay||watched===day)return;
+        stop?.();watched=day;remote=null;
+        stop=watchDay(day,(max,live,slots)=>{
+            if(root.hidden)return;
+            remote=live?{max,slots}:null;
+            draw();
+        });
+    }
+    let rows=[],day=taipeiDay(),today=day,tab=location.hash==='#due'?'due':location.hash==='#rest'?'rest':'day',version=0;
     const checks=new Map();
     function draw(){
+        subscribe();
         const items=rows.map(r=>{
             const status=checks.get(r.id);
             const plan=schedule(r,today,status==='已鎖定'||['single','repeated'].includes(r.sensoryProfile?.status));
@@ -29,10 +40,19 @@ export function dayBoard(root,view,edit,listSessions){
         date.onchange=()=>pick(date.value);
         const now=node('button','今天',control);
         now.onclick=()=>pick(taipeiDay());
-        const max=daily.reduce((n,i)=>Math.max(n,numberOf(i.r)),0);
+        const max=remote?.max??daily.reduce((n,i)=>Math.max(n,numberOf(i.r)),0);
         const quick=node('a','＋ 快速記一鍋',control+' bg-brass-gold text-black font-bold');
         quick.href='./roast_live.html?day='+day+'&batch='+(max+1)+'#quick';
         header.append(node('h2','烘焙日程','font-serif text-xl mr-auto'),date,now,quick);
+        if(remote){
+            const numbered=daily.filter(i=>numberOf(i.r));
+            if(numbered.length!==Object.keys(remote.slots).length||
+                numbered.some(i=>remote.slots['r_'+i.r.id]!==numberOf(i.r))){
+                const update=node('button','雲端鍋次已變動，重新載入',control+' text-amber-200');
+                update.onclick=()=>reload();
+                header.append(update);
+            }
+        }
         const tabs=node('div','','flex flex-wrap gap-2 my-3');
         for(const [key,title] of Object.entries({day:'當日鍋次',rest:'養豆中',due:'待杯測',done:'已杯測',off:'未排程'})){
             const total=key==='day'?daily.length:items.filter(i=>i.state===key).length;
@@ -77,6 +97,10 @@ export function dayBoard(root,view,edit,listSessions){
                         const matching=sessions.filter(s=>s.batchId===r.id&&s.roastFingerprint===signature);
                         status=matching.some(s=>s.status==='locked')?'已鎖定':matching.length?'杯測草稿':'烘焙資料已變更';
                     }
+                    if(token===version&&reconcile){
+                        try{await reconcile(r,status==='已鎖定');}
+                        catch{status+=' 提醒同步失敗，請重新整理';}
+                    }
                 }catch{status='杯測狀態未確認';}
                 if(token===version)checks.set(r.id,status);
             }
@@ -100,6 +124,6 @@ export function dayBoard(root,view,edit,listSessions){
         root.hidden=!data;
         root.replaceChildren();
         if(data){rollover();check();}
-        else{tab='day';day=today=taipeiDay();}
+        else{stop?.();watched=null;remote=null;tab=location.hash==='#due'?'due':location.hash==='#rest'?'rest':'day';day=today=taipeiDay();}
     };
 }

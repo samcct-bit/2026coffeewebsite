@@ -34,6 +34,7 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     if(url.pathname==='/js/publication_store.js')return js(`
       import {preparePayload,workspaceRecord} from './publication_model.js';
       export const publicationStore={
+        watchDay:(date,notify)=>{window.notifyBatch=notify;return ()=>{};},
         list:async()=>Promise.all(Object.keys(localStorage).filter(k=>k.startsWith('roast_')).map(id=>publicationStore.read(id))),
         read:async id=>{if(window.offline)throw Error('連線失敗');return localStorage[id]?workspaceRecord(id,null,{status:'draft',payload:{...JSON.parse(localStorage[id]),...(window.mismatch?{fcTemp:123}:{})}}):null},
         save:async(id,item)=>{localStorage[id]=JSON.stringify(preparePayload(item));return item},newContext:()=>({})
@@ -44,6 +45,13 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.goto(base+'/roast_live.html');
  await p.fill('#quick [name=bean]','測試咖啡');
  assert.equal(await p.inputValue('#quick [name=batchNumber]'),'1');
+ await p.evaluate(()=>window.notifyBatch(6,true));
+ assert.equal(await p.inputValue('#quick [name=batchNumber]'),'7');
+ await p.fill('#quick [name=batchNumber]','3');
+ await p.evaluate(()=>window.notifyBatch(7,true));
+ assert.equal(await p.inputValue('#quick [name=batchNumber]'),'3');
+ await p.reload();
+ await p.fill('#quick [name=bean]','測試咖啡');
  assert.equal(await p.inputValue('#quick [name=restDays]'),'7');
  await p.click('#quick-now');
  assert.match(await p.inputValue('#quick [name=roastTime]'),/^\d\d:\d\d$/);

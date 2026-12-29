@@ -47,10 +47,32 @@ const server = http.createServer(async (req, res) => {
         browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
         const errors = [];
+        await page.addInitScript(()=>{
+            window.pushActions=[];
+            let sub=null;
+            Object.defineProperty(window,'PushManager',{value:class{}});
+            Object.defineProperty(window,'Notification',{value:{requestPermission:async()=>'granted'}});
+            Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>{},ready:Promise.resolve({pushManager:{
+                getSubscription:async()=>sub,
+                subscribe:async()=>sub={endpoint:'https://web.push.apple.com/fixture',unsubscribe:async()=>{sub=null;}}
+            }})}});
+            const original=window.fetch;
+            window.fetch=async(url,opts)=>{
+                if(!String(url).endsWith('/push'))return original(url,opts);
+                const {action}=JSON.parse(opts.body);
+                window.pushActions.push(action);
+                return Response.json({ready:true,publicKey:'fixture',enabled:action==='enable'});
+            };
+        });
         page.on('pageerror', e => errors.push(e.message));
         page.on('dialog', dialog => dialog.accept());
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
+        await page.click('#phone-reminders button:first-of-type');
+        await page.locator('#phone-reminders').getByText(/測試通知已送交/).waitFor();
+        await page.click('#phone-reminders button:last-of-type');
+        await page.locator('#phone-reminders').getByText('已關閉本機推播。').waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.pushActions),['ready','key','enable','disable']);
         await page.fill('#day-board input','2026-10-17');
         assert.match(await page.innerText('#day-list'),/測試莊園/);
         assert.match(await page.getAttribute('#day-board a','href'),/day=2026-10-17&batch=1#quick/);
@@ -101,6 +123,7 @@ const server = http.createServer(async (req, res) => {
         await page.click('#open-recovery');
         await page.evaluate(()=>window.dispatchEvent(new Event('coffee-logout')));
         assert.equal(await page.locator('#day-board').textContent(),'');
+        assert.equal(await page.locator('#phone-reminders').textContent(),'');
         assert.equal(await page.locator('#recovery').isVisible(),false);
         assert.equal(await page.locator('#recovery').textContent(),'');
         await page.evaluate(()=>window.refreshCoffeeWorkspace());

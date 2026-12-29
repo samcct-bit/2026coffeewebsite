@@ -22,6 +22,27 @@ before(async () => {
     service = createPublicationService({ db: adminDb, api, authenticate: async () => 'coffee-site-admin' });
 });
 after(async () => { if (env) await env.cleanup(); });
+test('跨裝置同鍋次並行，手動衝突不覆寫，跨日移動與刪除釋放鍋次',async()=>{
+    const {createPublicationService}=await import('../js/publication_service.js');
+    const second=createPublicationService({db:env.authenticatedContext('coffee-site-admin',claims).firestore(),api,authenticate:async()=>'coffee-site-admin'});
+    const day='2027-01-20', ref=doc(adminDb,'coffee_batch_days',day);
+    const create=(s,id,autoBatch=true)=>s.save(id,{...roast,roastDate:day,batchNumber:1,autoBatch,quickToken:id},s.newContext(),'roast');
+    const rows=await Promise.all([create(service,'mobile-a'),create(second,'mobile-b')]);
+    assert.deepEqual(rows.map(r=>r.batchNumber).sort(),[1,2]);
+    await assert.rejects(create(second,'mobile-c',false),/已使用/);
+    assert.equal(await second.read('mobile-c'),null);
+    const next=await new Promise(resolve=>{
+        const stop=service.watchDay(day,(n,live)=>{if(live){stop();resolve(n);}});
+    });
+    assert.equal(next,2);
+    await service.save('mobile-a',{...rows[0],roastDate:'2027-01-21'},rows[0]._workspace);
+    await second.remove('mobile-b',rows[1]._workspace);
+    assert.deepEqual((await getDoc(ref)).data().slots,{});
+    await assertFails(getDoc(doc(publicDb,ref.path)));
+    await assertFails(setDoc(doc(publicDb,ref.path),{slots:{},updatedAt:serverTimestamp()}));
+    await assertFails(setDoc(ref,{slots:{},updatedAt:serverTimestamp(),notes:'private'}));
+    await assertFails(deleteDoc(ref));
+});
 async function seed(id) {
     await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'coffee_roasts', id), roast));
     return service.read(id);

@@ -1,10 +1,12 @@
 import { HttpError, readJSON, checkPassword, firebaseSigningKey, mintFirebaseToken, verifyFirebaseToken, rateLimit, aiRequest } from './security.js';
 
+import {daily,manage} from './push.js';
 const ORIGINS = ['https://gansingkim.com', 'https://samcct-bit.github.io', 'https://2026coffeewebsite.vercel.app'];
 
 // resolveKey 僅由離線測試注入；HTTP 輸入不能指定驗證器或公鑰。
 export function createWorker(resolveKey) {
     return {
+        async scheduled(event,env){await daily(env,event.scheduledTime);},
         async fetch(request, env) {
             const origin = request.headers.get('Origin');
             const allowed = ORIGINS.includes(origin) || (env.ALLOW_LOCALHOST === 'true' && ['http://localhost:5500', 'http://127.0.0.1:5500', 'http://localhost:3000'].includes(origin));
@@ -17,7 +19,7 @@ export function createWorker(resolveKey) {
             try {
                 if (!allowed) throw new HttpError(403, 'Origin not allowed');
                 const path = new URL(request.url).pathname;
-                if (!['/', '/verify-password', '/delete-record'].includes(path)) throw new HttpError(404, 'Not found');
+                if (!['/', '/verify-password', '/delete-record','/push'].includes(path)) throw new HttpError(404, 'Not found');
                 if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
                 if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
                 const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -34,6 +36,7 @@ export function createWorker(resolveKey) {
                 if (!authorization.startsWith('Bearer ')) throw new HttpError(401, 'Sign in required');
                 const admin = await verifyFirebaseToken(authorization.slice(7), env, resolveKey);
                 await rateLimit(env.ADMIN_RATE_LIMITER, `coffee-admin:${admin.sub}`);
+                if(path==='/push')return reply(await manage(env,await readJSON(request,4096)));
                 if (path === '/delete-record') {
                     throw new HttpError(410, 'Use the archived deletion transaction in the admin panel');
                 }

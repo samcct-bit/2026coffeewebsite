@@ -25,6 +25,10 @@ export function createCuppingService({ db, api, authenticate, publicationStore, 
             const signature = await roastFingerprint(record);
             if (expectedRoastFingerprint && signature !== expectedRoastFingerprint) throw new Error('批次資料已變更，請重新載入並確認正在品飲的批次');
             if (old && old.roastFingerprint !== signature) throw new Error('烘焙資料已變更，請另建場次；舊紀錄保留');
+            if(locking&&Number.isInteger(record.restDays)){
+                tx.set(doc(db,'coffee_reminders',batch),{roastDate:record.roastDate,restDays:record.restDays,
+                    signature,locked:signature,adopted:'no'});
+            }
             tx.set(sessionRef(batch, id), { batchId: batch, form: payload, method: 'solo', roastColor: 'unmeasured',
                 roastFingerprint: signature, roastSnapshot: old?.roastSnapshot || roastIdentity(record),
                 referenceSnapshot: old?.referenceSnapshot || { flavorTop: record.flavorTop || '', flavorMid: record.flavorMid || '', flavorBase: record.flavorBase || '' },

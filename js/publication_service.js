@@ -1,12 +1,40 @@
 import { preparePayload, buildPublicSnapshot, publishedRevision, workspaceRecord, publicationProblems } from './publication_model.js';
-import { buildSensoryProfile } from './cupping_model.js';
+import { buildSensoryProfile,roastFingerprint } from './cupping_model.js';
 import {newest} from './day_plan.js';
+import {batchSync} from './batch_sync.js';
 
 // SDK dependencies are injected so emulator tests exercise the same transactions as the browser.
 export function createPublicationService({ db, api, authenticate, uuid = () => crypto.randomUUID() }) {
     const { doc, collection, getDoc, getDocs, runTransaction, serverTimestamp, query, orderBy, limit } = api;
     const pubRef = id => doc(db, 'coffee_roasts', checkedId(id));
     const draftRef = id => doc(db, 'coffee_roast_drafts', checkedId(id));
+    const {watchDay,reserve}=batchSync(db,api);
+    const reminderRef=id=>doc(db,'coffee_reminders',checkedId(id));
+    async function planReminder(tx,id,record,previous){
+        if(!Number.isInteger(record?.restDays)){
+            if(Number.isInteger(previous?.restDays))return ()=>tx.delete(reminderRef(id));
+            return ()=>{};
+        }
+        const ref=reminderRef(id),current=await tx.get(ref);
+        const signature=await roastFingerprint({...record,id});
+        const value={roastDate:record.roastDate,restDays:record.restDays,signature,
+            locked:current.data()?.locked||'',adopted:['single','repeated'].includes(record.sensoryProfile?.status)?'yes':'no'};
+        return ()=>tx.set(ref,value);
+    }
+    async function reconcileReminder(record,locked){
+        await authenticate();
+        const ref=reminderRef(record.id),signature=await roastFingerprint(record);
+        const aligned=s=>s.data()?.signature===signature&&s.data().restDays===record.restDays&&
+            (!locked||s.data().locked===signature);
+        if(aligned(await getDoc(ref)))return;
+        await runTransaction(db,async tx=>{
+            const draft=await tx.get(draftRef(record.id));
+            if(!draft.exists()||record._workspace?.version!==draft.data().draftVersion)return;
+            if(aligned(await tx.get(ref)))return;
+            tx.set(ref,{roastDate:record.roastDate,restDays:record.restDays,signature,
+                locked:locked?signature:'',adopted:'no'});
+        });
+    }
     const historyRef = (id, kind) => {
         if (!['public', 'draft'].includes(kind)) throw new Error('備份類型不正確');
         return doc(db, kind === 'draft' ? 'coffee_draft_history' : 'coffee_publication_history', checkedId(id));
@@ -84,6 +112,9 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const [publishedSnapshot, draftSnapshot] = await Promise.all([tx.get(pubRef(id)), tx.get(draftRef(id))]);
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
+            const reminder=await planReminder(tx,id,payload,draft?.payload);
+            await reserve(tx,id,draft?.payload,payload,!draft&&!published&&source==='roast'&&!!payload.quickToken&&payload.autoBatch===true);
+            reminder();
             archive(tx, id, 'draft', draft, actor, source === 'restore' ? 'restore' : 'edit');
             tx.set(draftRef(id), {
                 payload, publishedPayload: draft?.publishedPayload || (published ? preparePayload(published) : {}),
@@ -134,6 +165,9 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
             if (!draft || draft.status !== 'draft') throw new Error('沒有待捨棄的草稿');
+            const reminder=await planReminder(tx,id,published?draft.publishedPayload:null,draft.payload);
+            await reserve(tx,id,draft.payload,published?draft.publishedPayload:null);
+            reminder();
             archive(tx, id, 'draft', draft, actor, 'discard');
             if (!published) tx.delete(draftRef(id));
             else tx.set(draftRef(id), { ...draft, status: 'published', payload: draft.publishedPayload || preparePayload(published),
@@ -152,6 +186,8 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
         await runTransaction(db, async tx => {
             const [publishedSnapshot, draftSnapshot] = await Promise.all([tx.get(pubRef(id)), tx.get(draftRef(id))]);
             checkVersion(data(publishedSnapshot), data(draftSnapshot), expected);
+            await reserve(tx,id,data(draftSnapshot)?.payload,null);
+            tx.delete(reminderRef(id));
             if (publishedSnapshot.exists()) {
                 archive(tx, id, 'public', publishedSnapshot.data(), actor, 'remove');
                 tx.delete(pubRef(id));
@@ -162,6 +198,6 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             }
         });
     }
-    return { read, list, save, publish, discard, restorePrevious, remove, historyIds, history, restore,
+    return { read, list, save, publish, discard, restorePrevious, remove, historyIds, history, restore,watchDay,reconcileReminder,
         newContext: () => ({ version: null, publishedExists: false, publishedRevision: 0 }) };
 }

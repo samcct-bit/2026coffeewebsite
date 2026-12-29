@@ -20,6 +20,25 @@ before(async () => {
     store = createCuppingService({ db: adminDb, api, publicationStore: publication, authenticate: async () => 'coffee-site-admin' });
 });
 after(async () => { if (env) await env.cleanup(); });
+test('提醒讀取身分只可讀日程，鎖定後停止，取消排程後移除',async()=>{
+    const id='reminder-locked';
+    const initial=await seed(id);
+    const row=await publication.save(id,{...initial,restDays:5},initial._workspace);
+    const reader=env.authenticatedContext('coffee-reminder-reader',{auth_time:now,coffeeReminderUntil:now+240}).firestore();
+    const ref=api.doc(reader,'coffee_reminders',id);
+    const get=async()=>(await api.getDoc(ref)).data();
+    assert.equal((await get()).restDays,5);
+    assert.equal((await get()).locked,'');
+    await assert.rejects(api.getDoc(api.doc(publicDb,ref.path)),/permission/i);
+    await assert.rejects(api.getDoc(api.doc(reader,'coffee_roast_drafts',id)),/permission/i);
+    await assert.rejects(api.deleteDoc(ref),/permission/i);
+    const locked=await store.save(id,store.newId(),form(),null,true);
+    assert.equal((await get()).locked,locked.roastFingerprint);
+    await publication.reconcileReminder(row,false);
+    assert.equal((await get()).locked,(await get()).signature);
+    await publication.save(id,{...row,restDays:''},row._workspace);
+    assert.equal(await get(),undefined);
+});
 async function seed(id) { await env.withSecurityRulesDisabled(ctx => api.setDoc(api.doc(ctx.firestore(), 'coffee_roasts', id), base)); return publication.read(id); }
 function form(date = '2026-10-20') {
     const value = model.blankForm(date); Object.assign(value, { greenLot: 'LOT-01', grinder: '磨豆機', grindSetting: '20', waterSource: '同批水', referenceHidden: true, conditionsConfirmed: true });

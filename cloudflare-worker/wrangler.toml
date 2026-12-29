@@ -3,6 +3,15 @@ main = "src/index.js"
 compatibility_date = "2026-09-01"
 compatibility_flags = ["nodejs_compat"]
 
+[triggers]
+crons = ["0,30 1 * * *"]
+
+[[kv_namespaces]]
+binding = "COFFEE_PUSH"
+id = "3c2c408f2ffc45178244d37c0ef0e043"
+
+# REMINDER_AUTH_KEY and PUSH_KEYS are Worker secrets.
+
 # FIREBASE_PROJECT_ID 已存在為 Secret，避免同名 vars 衝突。
 
 [[ratelimits]]

@@ -46,17 +46,19 @@ export async function syncOne(store,item) {
         await store.save(item.id,item,store.newContext(),'roast');
         result=await store.read(item.id);
     }
-    const matches=Object.entries(item).every(([key,value])=>key==='rorPhotoEvidence'
+    const matches=Object.entries(item).every(([key,value])=>key==='batchNumber'&&item.autoBatch===true
+        ? numberOf(result||{})>=value : key==='rorPhotoEvidence'
         ? Object.entries(value).every(([field,v])=>result?.[key]?.[field]===v)
         : result?.[key]===value);
     if(!result || !matches || result._workspace?.hasDraft===false)
         throw Error('雲端資料不同，保留本機副本，請核對批次');
+    if(item.autoBatch)item.batchNumber=result.batchNumber;
     return result.id;
 }
 
 export function mountQuick(store) {
     const root=document.getElementById('quick');
-    if(root.childElementCount)return;
+    if(root.childElementCount){root.resumeDay?.();return;}
     if(new URLSearchParams(location.search).has('id') || new URLSearchParams(location.search).has('editId'))return;
     root.innerHTML=`<details class="glass-panel rounded-2xl p-5" open>
       <summary class="font-bold cursor-pointer">快速記一鍋 · 上傳照片核對曲線</summary>
@@ -66,7 +68,7 @@ export function mountQuick(store) {
         <label>烘焙日期<input required type="date" name="day" class="border rounded p-2 block w-full"></label>
         <button type="button" id="quick-now" class="border rounded-xl">填入現在日期與時間</button>
         <div id="quick-plan" class="grid grid-cols-3 gap-2 md:col-span-3"></div>
-        <small class="md:col-span-3">鍋次依本機紀錄或後台帶入，可修改。補登請填實際入豆時間。養豆預設 7 天，清空可關閉提醒。</small>
+        <small class="md:col-span-3"><strong id="batch-sync"></strong> 自動鍋次以同步結果為準，手動輸入可指定鍋次。養豆預設 7 天，清空可關閉提醒。</small>
         <label>設備（選填）<input maxlength="100" name="machine" list="quick-machines" class="border rounded p-2 block w-full" placeholder="沿用相同機型名稱"></label>
         <datalist id="quick-machines"><option>盧貝斯1kg全熱風</option><option>楊家 0.5kg 半熱風</option><option>Tank-200</option></datalist>
         <label>生豆 lot（選填）<input maxlength="100" name="greenLot" class="border rounded p-2 block w-full" placeholder="生豆批號，供後續杯測對照"></label>
@@ -83,22 +85,37 @@ export function mountQuick(store) {
     planFields(plan,{},true);
     fields.day.value=params.get('day')||taipeiDay();
     if(!fields.day.value)fields.day.value=taipeiDay();
+    let remote=0,manual=false,stop;
+    const sync=root.querySelector('#batch-sync');
+    fields.batchNumber.oninput=()=>{manual=true;};
     const key=()=>'coffee.next.'+fields.day.value;
     function last(){
         let local=0;
         try{local=numberOf({batchNumber:localStorage.getItem(key())});}catch{}
         const cloud=params.get('day')===fields.day.value?numberOf({batchNumber:params.get('batch')})-1:0;
-        return Math.max(local,cloud);
+        return Math.max(local,cloud,remote);
     }
     function suggest(){
+        manual=false;
         fields.batchNumber.value=numberOf({batchNumber:last()+1})||'';
         fields.roastTime.value='';
     }
-    suggest();
-    fields.day.onchange=suggest;
+    function connect(){
+        stop?.();remote=0;
+        sync.textContent='本機暫編中。';
+        stop=store.watchDay?.(fields.day.value,(n,live)=>{
+            remote=n;
+            sync.textContent=live?'雲端已同步，當日最高鍋次 '+n+'。':'目前使用本機暫編。';
+            if(!manual&&!fields.batchNumber.matches(':focus'))fields.batchNumber.value=numberOf({batchNumber:last()+1})||'';
+        });
+    }
+    root.resumeDay=connect;
+    window.addEventListener('coffee-logout',()=>{stop?.();remote=0;sync.textContent='';});
+    fields.day.onchange=()=>{connect();suggest();};
+    fields.day.onchange();
     root.querySelector('#quick-now').onclick=()=>{
         const now=new Date();
-        if(fields.day.value!==taipeiDay(now)){fields.day.value=taipeiDay(now);suggest();}
+        if(fields.day.value!==taipeiDay(now)){fields.day.value=taipeiDay(now);fields.day.onchange();}
         fields.roastTime.value=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Taipei',hourCycle:'h23'});
     };
     if(location.hash==='#quick')root.scrollIntoView();
@@ -117,7 +134,19 @@ export function mountQuick(store) {
             retry.textContent='重試此筆';
             retry.className='border rounded p-2 mr-3';
             retry.onclick=()=>run(()=>send([item]));
-            line.append(retry,remove);list.append(line);
+            line.append(retry,remove);
+            if(!item.autoBatch&&item.batchNumber){
+                const auto=document.createElement('button');
+                auto.textContent='改用自動鍋次';
+                auto.className='border rounded p-2 ml-2';
+                auto.onclick=()=>run(async()=>{
+                    if(await store.read(item.id))throw Error('此筆已同步，請到後台核對');
+                    await queue('put',{...item,autoBatch:true});
+                    status.textContent='已改為自動鍋次，請重新同步。';
+                });
+                line.append(auto);
+            }
+            list.append(line);
         }
         root.querySelector('#send-quick').textContent='同步全部待送草稿（'+items.length+'）';
     };
@@ -173,13 +202,14 @@ export function mountQuick(store) {
                 ? '確認只儲存基本資料與照片，不帶入事件、曲線或風火？'
                 : '已核對照片、事件、ROR 與風火，確認存到本機待送？'))return;
             const values=readPlan(plan);
-            if(values.batchNumber && values.batchNumber<=last()&&!confirm('這個鍋次可能已用過，仍要另存一筆嗎？')){
+            const autoBatch=!manual&&!!values.batchNumber;
+            if(!autoBatch&&values.batchNumber && values.batchNumber<=last()&&!confirm('這個鍋次可能已用過，仍要另存一筆嗎？')){
                 status.textContent='已取消，請核對鍋次。';
                 return;
             }
             status.textContent='正在儲存…';
             const id='roast_quick_'+crypto.randomUUID();
-            await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,...values,
+            await queue('add',{id,quickToken:crypto.randomUUID(),createdLocal:Date.now(),beanName,...values,autoBatch,
                 roastDate:fields.day.value,origin:'',process:'',machine:fields.machine.value.trim()||'未提供',roastLevel:'未提供',
                 greenLotId:fields.greenLot.value.trim(),
                 ...(photo?{rorPhotoEvidence:photo}:{}),rorDatapointsJson:'[]',timelineActionsJson:'[]',...reviewed});
@@ -195,7 +225,7 @@ export function mountQuick(store) {
         let sent=0,failed=0,message='';
         const confirmed=[];
         status.textContent='同步中…';
-        for(const item of items){
+        for(const item of items.sort((a,b)=>a.createdLocal-b.createdLocal)){
             try { await syncOne(store,item);await queue('delete',item.id);sent++;confirmed.push(item); }
             catch(err){failed++;message=err.message;}
         }
@@ -204,7 +234,7 @@ export function mountQuick(store) {
             const link=document.createElement('a');
             link.href='./roast_live.html?id='+encodeURIComponent(item.id);
             link.className='block underline py-2';
-            link.textContent=item.beanName+' · '+item.id.slice(-6)+(item.rorPhotoEvidence?' · 照片已同步，查看紀錄':' · 補登資料');
+            link.textContent=batchLabel(item)+' · '+item.beanName+' · '+item.id.slice(-6)+(item.rorPhotoEvidence?' · 照片已同步，查看紀錄':' · 補登資料');
             const db=document.createElement('a');
             db.href='./roast_db.html?id='+encodeURIComponent(item.id);
             db.className='block underline mb-3';db.textContent='在資料庫查看此鍋';
