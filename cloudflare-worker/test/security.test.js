@@ -44,7 +44,7 @@ test('password login returns signed Firebase custom token, not legacy session to
     assert.equal(payload.uid, 'coffee-site-admin');
     assert.equal(payload.claims.coffeeAdmin, true);
     assert.ok(payload.exp - payload.iat <= 300);
-    assert.ok(payload.claims.coffeeSessionExpiresAt - payload.iat <= 3600);
+    assert.equal(payload.claims.coffeeSessionExpiresAt - payload.iat, 3540);
     assert.equal((await worker.fetch(request('/verify-password', { password: 'wrong' }), env)).status, 401);
 });
 test('login rate limiting and missing configuration fail closed', async () => {

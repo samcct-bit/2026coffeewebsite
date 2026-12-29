@@ -65,7 +65,8 @@ export async function firebaseSigningKey(env) {
 export async function mintFirebaseToken(env, signingKey) {
     const now = Math.floor(Date.now() / 1000);
     const key = signingKey || await firebaseSigningKey(env);
-    return new SignJWT({ uid: ADMIN_UID, claims: { coffeeAdmin: true, coffeeSessionExpiresAt: now + SESSION_SECONDS } })
+    // Keep signed expiry below Firebase auth_time + 1h even with small clock differences.
+    return new SignJWT({ uid: ADMIN_UID, claims: { coffeeAdmin: true, coffeeSessionExpiresAt: now + SESSION_SECONDS - 60 } })
         .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
         .setIssuer(env.FIREBASE_CLIENT_EMAIL).setSubject(env.FIREBASE_CLIENT_EMAIL)
         .setAudience('https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit')
