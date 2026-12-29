@@ -62,14 +62,18 @@ export function mountPush(root){
         });
         run(async()=>{
             await init();
-            const check=await request('ready');
+            const check=await request('check');
             if(!check.ready){
                 status.textContent='每日推播尚未啟用，請先使用上方日程。';
                 return;
             }
             available=true;
             const enabled=sub&&(await request('status',sub)).enabled;
-            status.textContent=enabled?'本機推播已開啟。':'本機尚未開啟推播。';
+            const permission=Notification.permission;
+            const state=permission==='denied'?'通知權限已封鎖，請到系統設定允許通知。':
+                enabled&&permission==='granted'?'本機已訂閱，可再按一次測試收件。':
+                sub?'本機與伺服器訂閱未確認，請重新開啟並測試。':'本機尚未開啟推播。';
+            status.textContent='雲端提醒讀取正常。'+state;
         });
     };
 }

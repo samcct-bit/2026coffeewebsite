@@ -72,7 +72,7 @@ const server = http.createServer(async (req, res) => {
         await page.locator('#phone-reminders').getByText(/測試通知已送交/).waitFor();
         await page.click('#phone-reminders button:last-of-type');
         await page.locator('#phone-reminders').getByText('已關閉本機推播。').waitFor();
-        assert.deepEqual(await page.evaluate(()=>window.pushActions),['ready','key','enable','disable']);
+        assert.deepEqual(await page.evaluate(()=>window.pushActions),['check','key','enable','disable']);
         await page.fill('#day-board input','2026-10-17');
         assert.match(await page.innerText('#day-list'),/測試莊園/);
         assert.match(await page.getAttribute('#day-board a','href'),/day=2026-10-17&batch=1#quick/);

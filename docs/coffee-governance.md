@@ -24,3 +24,11 @@ firebase emulators:exec --only firestore --project demo-coffee-security "node te
 ```
 
 每次大批匯入前後均保留一份新備份。復原應比對文件路徑與欄位內容，伺服器建立時間及更新時間會重新產生。tests/legacy-governance.cjs 為一次性舊資料移轉工具，已完成移轉，勿用於日常備份或復原。
+
+## 每日備份與現場操作
+
+Windows 工作排程器的 CoffeeWebsite-DailyBackup 在這台電腦每天 22:00 使用目前登入者執行。錯過時於可用時補跑，登入也會檢查當天是否已有備份。失敗時每 30 分鐘重試，最多 3 次。排程使用本機 Firebase CLI 的登入狀態。電腦長期關機、未登入、磁碟已滿或憑證過期都可能中斷備份。可在個人資料夾 CoffeeBackups 的 daily.log 檢查結果。需重裝時可在儲存庫根目錄執行 tests/install-coffee-backup.ps1。
+
+現在包含 coffee_batch_days 與 coffee_reminders。若再新增集合，請同步更新 tests/coffee-backup.cjs 的 roots 並演練復原。完整備份只涵蓋咖啡 Firestore 資料與規則，不含 Cloudflare 裝置訂閱、金鑰、登入帳戶或未送出的瀏覽器資料。檔案不自動刪除，應定期查看空間並保留加密異地副本。
+
+同一台烘豆機在同一天獨立編號。舊機型保留原文，不推定盧貝斯 1kg 全熱風就是 1.2kg 近紅外線。各裝置請重新載入新版再記錄。選照片並核對後按儲存，等畫面顯示回讀確認才代表雲端保存完成。網路中斷時請回到原裝置同一瀏覽器，保留網站資料，在快速記錄重試原筆或下載照片。後台 roast_db.html#photo 可跨日期查看雲端照片草稿。

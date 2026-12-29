@@ -89,6 +89,12 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             throw new Error('資料已由其他分頁更新，請重新載入後再操作，避免覆寫新版本');
         }
     }
+    async function readConfirmed(id){
+        await authenticate();
+        const [published,draft]=await Promise.all([api.getDocFromServer(pubRef(id)),api.getDocFromServer(draftRef(id))]);
+        if(!published.exists()&&!draft.exists())return null;
+        return workspaceRecord(id,data(published),data(draft));
+    }
     async function read(id) {
         await authenticate();
         const [published, draft] = await Promise.all([getDoc(pubRef(id)), getDoc(draftRef(id))]);
@@ -198,6 +204,6 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             }
         });
     }
-    return { read, list, save, publish, discard, restorePrevious, remove, historyIds, history, restore,watchDay,reconcileReminder,
+    return { read,readConfirmed, list, save, publish, discard, restorePrevious, remove, historyIds, history, restore,watchDay,reconcileReminder,
         newContext: () => ({ version: null, publishedExists: false, publishedRevision: 0 }) };
 }

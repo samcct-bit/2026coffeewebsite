@@ -1,4 +1,5 @@
 import {validDate} from './cupping_model.js';
+import {machineKey} from './machines.js';
 
 export function numberOf(r) {
     const n=Number(r.batchNumber ?? r.importSource?.row?.batch_sequence);
@@ -13,7 +14,7 @@ export function newest(a,b) {
 export function earlierSameDay(a,b) {
     if(!validDate(a.roastDate)||a.roastDate!==b.roastDate)return false;
     const time=clock(a)&&clock(b)?clock(a).localeCompare(clock(b)):0;
-    const sequence=numberOf(a)&&numberOf(b)?numberOf(a)-numberOf(b):0;
+    const sequence=machineKey(a.machine)===machineKey(b.machine)&&numberOf(a)&&numberOf(b)?numberOf(a)-numberOf(b):0;
     return time<=0 && sequence<=0 && (time<0||sequence<0);
 }
 export function schedule(r,today,completed=false) {

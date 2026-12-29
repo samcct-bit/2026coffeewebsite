@@ -1,4 +1,5 @@
 import { groupId } from './catalogue.js';
+import {machineKey} from './machines.js';
 import { developmentSeconds, evidenceProblems, profileCandidates, compareReference } from './cupping_model.js';
 import { earlierSameDay,newest } from './day_plan.js';
 
@@ -34,7 +35,7 @@ export function match(a,b) {
     const lot=same('greenLotId');
     const bean=groupId(a)===groupId(b) && known(a.beanName);
     const reasons=[];
-    if (!same('machine')) reasons.push('設備不同或未填');
+    if (!known(a.machine)||!known(b.machine)||machineKey(a.machine)!==machineKey(b.machine)) reasons.push('設備不同或未填');
     if (!bean) reasons.push('不同豆款');
     if (mismatch('greenLotId')) reasons.push('生豆 lot 不同');
     if (mismatch('process') || mismatch('variety') || mismatch('origin')) reasons.push('產地、品種或處理法不同');

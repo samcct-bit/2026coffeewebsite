@@ -146,9 +146,10 @@
                     <div>
                         <label class="block text-brass-gold mb-1 font-bold">烘豆設備</label>
                         <select id="edit-machine" required class="w-full bg-black/60 border border-white/10 focus:border-brass-gold rounded-xl px-3 py-2 text-white focus:outline-none cursor-pointer">
-                            <option value="盧貝斯1kg全熱風">盧貝斯1kg全熱風</option>
-                            <option value="楊家 0.5kg 半熱風">楊家 0.5kg 半熱風</option>
-                            <option value="Tank-200">Tank-200</option>
+                            <option>盧貝斯 1.2kg 近紅外線</option>
+                            <option>楊家0.5kg半熱風</option>
+                            <option>Tank200電熱</option>
+                            <option>黑武士0.5kg V3版電熱</option>
                         </select>
                     </div>
                     <div>
@@ -304,6 +305,7 @@
 
     <!-- 2. 主資料庫版面 -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <section hidden id="pending-notice" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 text-amber-200"></section>
         <section hidden id="day-board" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 md:p-6"></section>
         <section hidden id="phone-reminders" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4"></section>
         
@@ -320,7 +322,7 @@
                     <input 
                         type="text" 
                         id="search-input" 
-                        placeholder="搜尋生豆、產區或烘豆機..."
+                        placeholder="搜尋豆名、設備、日期或批次 ID…"
                         class="w-full bg-charcoal text-white placeholder-gray-500 border border-white/10 rounded-xl px-4 py-2 text-xs focus:outline-none focus:border-brass-gold"
                         oninput="filterRecords()"
                     >
@@ -474,7 +476,7 @@
         
         // --- Firebase Cloud Firestore SDK 導入與初始化 ---
         import { initialId, previewImport, insertDrafts } from './js/import_guard.js';
-        import { photoEvidence } from './js/quick.js';
+        import { photoEvidence,pendingItems } from './js/quick.js';
         import { publicationStore } from './js/publication_store.js';
         import { mountRecovery } from './js/recovery.js';
         import { mountShelf } from './js/shelf_panel.js';
@@ -493,6 +495,29 @@
         import {mountPush} from './js/phone_push.js';
         const phone=mountPush(document.getElementById('phone-reminders'));
         let generation=0;
+        const pendingNotice=document.getElementById('pending-notice');
+        async function showPending(token){
+            try{
+                const items=await pendingItems();
+                if(token!==generation)return;
+                pendingNotice.hidden=!items.length;
+                pendingNotice.replaceChildren();
+                if(!items.length)return;
+                const link=document.createElement('a');
+                link.href='./roast_live.html#quick';link.className='underline font-bold';
+                link.textContent='本機有 '+items.length+' 筆待確認（含 '+items.filter(i=>i.rorPhotoEvidence).length+' 張照片），前往核對與重試';
+                pendingNotice.append(link);
+                for(const item of items){
+                    const p=document.createElement('p');
+                    p.textContent=[batchLabel(item),item.machine,item.beanName,roastingDatabase.some(r=>r.id===item.id)?'雲端已有同一筆，請先核對':'尚未在雲端清單找到'].join(' · ');
+                    pendingNotice.append(p);
+                }
+            }catch{
+                if(token===generation){pendingNotice.hidden=false;pendingNotice.textContent='無法讀取本機待送資料，請檢查瀏覽器儲存權限。';}
+            }
+        }
+        function clearPending(){pendingNotice.hidden=true;pendingNotice.replaceChildren();}
+        window.addEventListener('pageshow',e=>{if(e.persisted&&roastingDatabase.length)showPending(generation);});
         let comparison;
         function calibrationFor(record) {
             if (!record || comparison?.id!==record.id) return {};
@@ -530,6 +555,7 @@
                 // 頁面載入只讀：種子資料匯入必須由已登入管理員明確操作。
                 roastingDatabase = fetchedRecords;
                 board(roastingDatabase);
+                showPending(token);
                 phone(true);
 
                 if (statusBadge) {
@@ -539,7 +565,7 @@
             } catch (err) {
                 if(token!==generation)return;
                 roastingDatabase=[];
-                board(null);
+                board(null);clearPending();
                 phone(false);
                 showRecordDetail(null, '無法讀取批次，請重新登入或重試');
                 console.error("[-] Cloud Firestore 連線失敗: ", err);
@@ -558,7 +584,7 @@
         mountShelf(document.getElementById('open-shelf'), () => roastingDatabase, publicationStore.shelf);
         window.addEventListener('coffee-logout', () => {
             generation++;
-            board(null);
+            board(null);clearPending();
             phone(false);
             roastingDatabase = [];
             showRecordDetail(null, '請登入管理員');
@@ -576,7 +602,7 @@
             list.innerHTML = "";
             
             const query=(document.getElementById('search-input').value||'').trim().toLowerCase();
-            const matches=roastingDatabase.filter(r=>!query||[r.beanName,r.origin,r.machine,r.roastLevel,batchLabel(r)]
+            const matches=roastingDatabase.filter(r=>!query||[r.id,r.beanName,r.origin,r.machine,r.roastLevel,batchLabel(r)]
                 .some(value=>String(value||'').toLowerCase().includes(query)));
             const visible=matches.slice(0,limit);
             if(matches.includes(selectedRecord)&&!visible.includes(selectedRecord))visible.unshift(selectedRecord);
@@ -1029,10 +1055,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
         function setSelectValueSafely(selectEl, val) {
             if (!selectEl) return;
             if (!val) return;
-            let targetVal = val;
-            if (val.includes("楊家")) targetVal = "楊家 0.5kg 半熱風";
-            else if (val.includes("盧貝斯")) targetVal = "盧貝斯1kg全熱風";
-            else if (val.includes("Tank")) targetVal = "Tank-200";
+                        const targetVal = val;
 
             let exists = false;
             for (let i = 0; i < selectEl.options.length; i++) {
@@ -1060,7 +1083,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             const copyData = {
                 beanName: rec.beanName || "",
                 origin: rec.origin || "",
-                machine: rec.machine || "盧貝斯1kg全熱風",
+                machine: rec.machine || "未提供",
                 process: rec.process || "",
                 altitude: rec.altitude || "",
                 variety: rec.variety || "",

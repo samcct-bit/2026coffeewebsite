@@ -43,6 +43,29 @@ test('跨裝置同鍋次並行，手動衝突不覆寫，跨日移動與刪除�
     await assertFails(setDoc(ref,{slots:{},updatedAt:serverTimestamp(),notes:'private'}));
     await assertFails(deleteDoc(ref));
 });
+test('四台烘豆機各自編號，別名沿用，跨機調整保護與快速草稿伺服器確認',async()=>{
+    const {machines}=await import('../js/machines.js');
+    const {syncOne}=await import('../js/quick.js');
+    const day='2027-02-10';
+    const items=Object.values(machines).map((machine,i)=>({id:'photo-test-'+i,beanName:'測試',machine,roastDate:day,
+        batchNumber:1,quickToken:'token-'+i,autoBatch:true,restDays:7,rorDatapointsJson:'[{"timeS":30,"ror":7}]',
+        timelineActionsJson:'[{"burner":"40%"}]',rorPhotoEvidence:{dataUrl:'data:image/jpeg;base64,AA=='}}));
+    for(const item of items){await syncOne(service,item);assert.equal(item.batchNumber,1);}
+    await syncOne(service,items[0]);
+    const duplicate={...items[2],machine:'Tank-200',id:'photo-retry',quickToken:'next'};
+    await syncOne(service,duplicate);
+    assert.equal(duplicate.batchNumber,2);
+    const black=await service.readConfirmed(items[3].id);
+    await assert.rejects(service.save(black.id,{...black,machine:machines.tank},black._workspace),/已使用/);
+    const rows=await service.list();
+    assert.equal(rows.filter(r=>r.roastDate===day&&r.rorPhotoEvidence).length,5);
+    const ref=doc(adminDb,'coffee_batch_days',day);
+    await setDoc(ref,{slots:{r_old:1},updatedAt:serverTimestamp()});
+    const updated={...items[0],id:'migrated',quickToken:'migrated'};
+    await syncOne(service,updated);
+    assert.equal(updated.batchNumber,2);
+    assert.equal(Object.keys((await getDoc(ref)).data().slots).length,6);
+});
 async function seed(id) {
     await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'coffee_roasts', id), roast));
     return service.read(id);

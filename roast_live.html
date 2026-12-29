@@ -213,9 +213,10 @@
                         <div>
                             <label class="block text-xs md:text-sm text-[#5c544c] tracking-widest mb-2 uppercase font-bold">烘豆設備 *</label>
                             <select id="form-machine" required class="w-full bg-[#fcfbfa] text-[#2b2621] text-sm font-bold border border-[#c49a6c]/35 rounded-xl px-4 py-2.5 focus:outline-none focus:border-brass-gold shadow-sm cursor-pointer" onchange="liveUpdateChartPreview()">
-                                <option value="盧貝斯1kg全熱風">盧貝斯1kg全熱風</option>
-                                <option value="楊家 0.5kg 半熱風">楊家 0.5kg 半熱風</option>
-                                <option value="Tank-200">Tank-200</option>
+                                <option>盧貝斯 1.2kg 近紅外線</option>
+                                <option>楊家0.5kg半熱風</option>
+                                <option>Tank200電熱</option>
+                                <option>黑武士0.5kg V3版電熱</option>
                             </select>
                         </div>
                         <div>
@@ -310,8 +311,11 @@
                             </h4>
                             <select id="machine-sop-selector" class="bg-[#fcfbfa] text-[#8d6e4f] text-xs font-bold border border-[#c49a6c]/35 rounded-lg px-3 py-1.5 focus:outline-none focus:border-brass-gold shadow-sm font-serif" onchange="renderMachineSOP()">
                                 <option value="">-- 請選擇機型參考指南 --</option>
-                                <option value="rubasse">盧貝思 1kg 全熱風</option>
-                                <option value="tank200">Tank-200 直火/半直火</option>
+                                <option value="infrared">盧貝斯 1.2kg 近紅外線</option>
+                                <option value="electric">Tank200電熱</option>
+                                <option value="black">黑武士0.5kg V3版電熱</option>
+                                <option value="rubasse">舊機型參考・盧貝思 1kg 全熱風</option>
+                                <option value="tank200">舊機型參考・Tank-200 直火/半直火</option>
                                 <option value="yangchia">楊家 0.5kg 半熱風</option>
                             </select>
                         </div>
@@ -496,11 +500,7 @@
         function setSelectValueSafely(selectEl, val) {
             if (!selectEl) return;
             if (!val) return;
-            // 統一化舊名
-            let targetVal = val;
-            if (val.includes("楊家")) targetVal = "楊家 0.5kg 半熱風";
-            else if (val.includes("盧貝斯")) targetVal = "盧貝斯1kg全熱風";
-            else if (val.includes("Tank")) targetVal = "Tank-200";
+            const targetVal = val;
 
             let exists = false;
             for (let i = 0; i < selectEl.options.length; i++) {
@@ -954,7 +954,7 @@
         function loadMozartTemplate() {
             document.getElementById("form-bean").value = "哥斯大黎加 音樂家系列 莫札特 (Musician Mozart Batch 4)";
             document.getElementById("form-origin").value = "哥斯大黎加";
-            document.getElementById("form-machine").value = "楊家半熱風0.5Kg";
+            document.getElementById("form-machine").value = "楊家0.5kg半熱風";
             document.getElementById("form-input-mass").value = 250;
             document.getElementById("form-output-mass").value = 221.5;
             document.getElementById("form-charge-temp").value = 175;
@@ -1336,6 +1336,10 @@
             
             let html = "";
             
+            if (['infrared','electric','black'].includes(val)) {
+                container.textContent='請記下入豆量、預熱狀態、實際功率與風量，並標記回溫、一爆及下豆。請依相同機型的實測紀錄比較，勿直接沿用舊機型設定。';
+                return;
+            }
             if (val === "rubasse") {
                 html = `
                 <div class="space-y-4">
