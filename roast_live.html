@@ -704,7 +704,7 @@
                     document.getElementById("event-editor").hidden = !timelineActions.length;
                     attachPhoto(data,async reviewed=>{
                         if(currentGrid().saved.length || readEvents().length)throw Error('已有紀錄，請先核對下方表單。');
-                        const record={...data,...reviewed,rorDatapoints:JSON.parse(reviewed.rorDatapointsJson),
+                        const record={...data,...reviewed,inboxPending:false,rorDatapoints:JSON.parse(reviewed.rorDatapointsJson),
                             timelineActions:JSON.parse(reviewed.timelineActionsJson)};
                         if(data.dtrRatio)record.dtrRatio=data.dtrRatio;
                         const result=await publicationStore.save(data.id,record,editingWorkspace,'roast');

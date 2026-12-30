@@ -34,3 +34,5 @@ CoffeeBackups/
 coffee-*.json
 *.sha256
 *.verified
+coffee-recovery*.key
+coffee-*.json.enc*

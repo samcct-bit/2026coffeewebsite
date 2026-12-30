@@ -4,6 +4,26 @@
 
 一般下架只停止網站展示。若需撤回公開資料，請先核實備份，使用後台移除並確認已封存，再視需要從歷史復原私有草稿。外部分享快取可能仍留有先前預覽。
 
+## 第十階段使用說明
+
+快速記一鍋選圖後會在瀏覽器 IndexedDB 保存原始檔與壓縮預覽。畫面確認本機保存後才可關頁。接續核對會重新估讀，手動修正須按確認才寫入待送佇列。整批同步略過未核對照片。雲端預存需先填豆名、選日期與機型，再勾選預存並選圖。預存僅寫入私人草稿，未確認前不占鍋次。於後台「照片草稿」找回雲端壓縮圖。若另一裝置已更新同筆，保留本機副本，核對後再移除。確認送出後本機原始檔會隨待送紀錄移除，請保留相簿原檔。
+
+### 加密與復原
+
+新電腦初次安裝才執行 `node tests/coffee-vault.cjs init`。原有加密檔須使用原金鑰，勿重建。請把個人目錄 CoffeeBackups 內的 coffee-recovery-v1.key 備份到離線加密隨身碟，與備份檔分開保存。勿寄送或上傳金鑰。原有 JSON 和檢查碼留在受限本機目錄，另在 Encrypted 內保存 gzip 壓縮、AES-256-GCM 加密並回讀驗證的副本。排程仍於每日 22 點和登入時執行。daily.log 的 OK 表示 JSON 完成，LOCAL_ENCRYPTED 才表示本機加密完成。失敗時排程回傳非零狀態並嘗試在已登入的 Windows 桌面顯示 60 秒警示。電腦關機或排程根本未啟動時不會顯示通知。
+
+本機使用 Google 雲端硬碟電腦版，先在「我的雲端硬碟」建立私人資料夾 CoffeeBackups-Encrypted。首次設定時執行 `node tests/coffee-vault.cjs enable-google-drive "G:\我的雲端硬碟\CoffeeBackups-Encrypted"`，以實際掛載路徑為準。接著執行 `node tests/coffee-backup.cjs --daily`。每天排程會自動讀取使用者 CoffeeBackups 目錄中的 google-drive.json，不必重新註冊。與 OneDrive 模式互斥。停用時將該設定檔更名，不影響既有檔案。
+
+GOOGLE_DRIVE_STAGED 表示本機加密副本已解密驗證，且掛載資料夾內的密文逐位元組相同。電腦版可能離線或暫停同步，應定期從 Google Drive 網頁下載密文至另一位置，再執行下方驗證。資料夾未掛載或同名檔案內容異常會回報失敗，既有檔案不會被覆寫。若重新登入或換帳號，請重新核對資料夾位置及權限。
+
+以下演練只對模擬器寫入，解密內容留在記憶體。可在檔名之後另加原金鑰的完整路徑。
+
+```powershell
+$file = Get-ChildItem "$HOME/CoffeeBackups/Encrypted/coffee-*.json.enc" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+node tests/coffee-vault.cjs verify $file.FullName
+firebase emulators:exec --only firestore --project demo-coffee-security "node tests/coffee-restore-drill.cjs `"$($file.FullName)`""
+```
+
 ## Windows 備份
 
 以已獲授權的 Firebase CLI 帳號、Node 24 執行。預先在個人目錄建立只有本人可讀寫的 CoffeeBackups 資料夾，放在儲存庫外。

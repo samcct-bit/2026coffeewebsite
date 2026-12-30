@@ -119,12 +119,14 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
             const reminder=await planReminder(tx,id,payload,draft?.payload);
-            await reserve(tx,id,draft?.payload,payload,!draft&&!published&&source==='roast'&&!!payload.quickToken&&payload.autoBatch===true);
+            await reserve(tx,id,draft?.payload,payload,(!draft||draft.payload?.inboxPending===true)&&!published&&source==='roast'&&!!payload.quickToken&&payload.autoBatch===true);
             reminder();
             archive(tx, id, 'draft', draft, actor, source === 'restore' ? 'restore' : 'edit');
             tx.set(draftRef(id), {
                 payload, publishedPayload: draft?.publishedPayload || (published ? preparePayload(published) : {}),
-                status: 'draft', source, draftVersion: uuid(),
+                // Persist the first version before network acknowledgement so interrupted uploads can resume.
+                status: 'draft', source, draftVersion: !draft&&!published&&source==='roast'&&payload.inboxPending===true&&
+                    /^[a-f0-9-]{36}$/.test(payload.quickToken)?payload.quickToken:uuid(),
                 basePublishedRevision: draft?.status === 'draft' ? draft.basePublishedRevision : publishedRevision(published),
                 updatedAt: serverTimestamp(), updatedBy: actor
             });

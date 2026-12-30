@@ -86,6 +86,8 @@ export function dayBoard(root,view,edit,listSessions,reconcile,watchDay,reload){
             title.onclick=()=>view(r.id);
             const duplicate=tab==='day'&&numberOf(r)&&counts.get(bucket(r))>1;
             title.append(node('span',[r.machine,batchLabel(r),tab==='photo'?'批次末碼 '+r.id.slice(-6):'',duplicate?'鍋次重複':'',label,status].filter(Boolean).join(' ｜ '),'block text-xs text-gray-300 font-normal mt-1'));
+            if(r.rorPhotoEvidence)title.append(node('span',r._workspace?.hasDraft?
+                (r.rorDatapoints?.length?'雲端草稿 · 已有曲線':'雲端草稿 · 待核對照片'):'已發布','block text-sm text-brass-gold'));
             const modify=node('button','調整',control);modify.onclick=()=>edit(r.id);
             const cup=node('a','杯測',control+' text-brass-gold');
             cup.href='./cupping.html?id='+encodeURIComponent(r.id);

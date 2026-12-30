@@ -1,5 +1,7 @@
 .git
 CoffeeBackups/
+coffee-recovery*.key
+coffee-*.json.enc*
 coffee-*.json
 *.sha256
 *.verified

@@ -36,7 +36,8 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
       export const publicationStore={
         watchDay:(date,notify)=>{window.notifyBatch=notify;return ()=>{};},
         list:async()=>Promise.all(Object.keys(localStorage).filter(k=>k.startsWith('roast_')).map(id=>publicationStore.read(id))),
-        read:async id=>{if(window.offline)throw Error('連線失敗');return localStorage[id]?workspaceRecord(id,null,{status:'draft',payload:{...JSON.parse(localStorage[id]),...(window.mismatch?{fcTemp:123}:{})}}):null},
+        readConfirmed:id=>publicationStore.read(id),
+        read:async id=>{if(window.offline)throw Error('連線失敗');return localStorage[id]?workspaceRecord(id,null,{draftVersion:JSON.parse(localStorage[id]).quickToken,status:'draft',payload:{...JSON.parse(localStorage[id]),...(window.mismatch?{fcTemp:123}:{})}}):null},
         save:async(id,item)=>{localStorage[id]=JSON.stringify(preparePayload(item));return item},newContext:()=>({})
       };`);
     if(url.origin===base&&/\.(html|js|css)$/.test(url.pathname))return route.fulfill({path:path.join(__dirname,'..',url.pathname)});
@@ -70,6 +71,15 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.setInputFiles(file,image);
  await p.waitForSelector('#quick-review canvas');
  assert.deepEqual(await p.evaluate(()=>window.sourceSize),[1600,800,77]);
+ await p.reload();
+ await p.getByRole('button',{name:'接續核對'}).waitFor();
+ assert.equal(await p.locator('#inbox-review a[download]').getAttribute('download'),'test.png');
+ await p.click('#send-quick');
+ await status('已回讀確認 0');
+ await p.getByRole('button',{name:'接續核對'}).click();
+ await p.waitForSelector('#quick-review canvas');
+ assert.equal(await p.inputValue('#quick [name=bean]'),'測試咖啡');
+ assert.equal(await p.inputValue('#quick [name=roastTime]'),'08:15');
  assert.equal(await p.inputValue('#quick [name=tpTemp]'),'');
  assert.equal(await p.innerText('#quick-dtr'),'15.0%');
  await p.fill('#quick [name=tpTemp]','91.5');
@@ -99,6 +109,7 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  assert.match(await p.innerText('#pending-notice'),/測試咖啡/);
  await p.click('#pending-notice a');
  await p.waitForSelector('#quick-list button');
+ assert.match(await p.innerText('#quick-list'),/上次同步未完成/);
  await p.reload();
  await p.waitForSelector('#quick-list button');
  await p.evaluate(()=>window.offline=true);
@@ -210,6 +221,20 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     await p.waitForSelector('dialog[open]');
     assert.match(await p.innerText('dialog h3'),/跳過既有 8/);
  }
+ await p.goto(base+'/roast_live.html');
+ await p.fill('#quick [name=bean]','收件匣測試');
+ await p.check('#quick [name=protect]');
+ await p.setInputFiles(file,image);
+ await status('雲端已保留照片');
+ const stub=await p.evaluate(()=>Object.keys(localStorage).find(k=>k.startsWith('roast_')&&JSON.parse(localStorage[k]).inboxPending));
+ assert.ok(stub);
+ await p.reload();
+ await p.getByRole('button',{name:'接續核對'}).click();
+ await p.check('#quick [name=photoOnly]');
+ await p.click(submit);
+ await status('已回讀確認 1');
+ assert.equal(await p.evaluate(id=>JSON.parse(localStorage[id]).inboxPending,stub),undefined);
+ assert.equal(await p.locator('#inbox-review button').count(),0);
  assert.deepEqual(errors,[]);
  console.log('quick browser OK');
  }finally{await browser.close()}

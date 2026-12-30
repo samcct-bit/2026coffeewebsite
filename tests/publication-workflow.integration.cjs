@@ -22,6 +22,24 @@ before(async () => {
     service = createPublicationService({ db: adminDb, api, authenticate: async () => 'coffee-site-admin' });
 });
 after(async () => { if (env) await env.cleanup(); });
+test('私人照片預存不占鍋次，核對後同筆編號、拒絕舊版重送',async()=>{
+    const {syncOne}=await import('../js/quick.js');
+    const id='roast_quick_inbox',roastDate='2027-01-25',machine='Tank200電熱';
+    const item={id,quickToken:crypto.randomUUID(),beanName:'照片測試',roastDate,machine,rorDatapointsJson:'[]',timelineActionsJson:'[]',
+        rorPhotoEvidence:{kind:'compressed-photo',dataUrl:'data:image/jpeg;base64,AAAA',pointDataAvailable:false}};
+    const stub=await service.save(id,{...item,inboxPending:true},service.newContext(),'roast');
+    assert.equal((await getDoc(doc(adminDb,'coffee_batch_days',roastDate))).exists(),false);
+    await service.save('other-roast',{...roast,roastDate,machine,batchNumber:1},service.newContext(),'roast');
+    const ready={...item,batchNumber:1,autoBatch:true,_inboxVersion:stub._workspace.version};
+    await assert.rejects(syncOne(service,{...ready,_inboxVersion:'outdated'}),/雲端資料不同/);
+    assert.equal(stub._workspace.version,item.quickToken);
+    delete ready._inboxVersion; // Tab closed before the server acknowledgement arrived.
+    await syncOne(service,ready);
+    assert.equal(ready.batchNumber,2);
+    await syncOne(service,ready);
+    assert.equal((await service.readConfirmed(id)).inboxPending,undefined);
+});
+
 test('跨裝置同鍋次並行，手動衝突不覆寫，跨日移動與刪除釋放鍋次',async()=>{
     const {createPublicationService}=await import('../js/publication_service.js');
     const second=createPublicationService({db:env.authenticatedContext('coffee-site-admin',claims).firestore(),api,authenticate:async()=>'coffee-site-admin'});

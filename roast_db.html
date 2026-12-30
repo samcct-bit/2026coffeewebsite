@@ -505,7 +505,8 @@
                 if(!items.length)return;
                 const link=document.createElement('a');
                 link.href='./roast_live.html#quick';link.className='underline font-bold';
-                link.textContent='本機有 '+items.length+' 筆待確認（含 '+items.filter(i=>i.rorPhotoEvidence).length+' 張照片），前往核對與重試';
+                const reviewCount=items.filter(i=>i._stage==='review').length;
+                link.textContent='本機收件匣 · 待核對照片 '+reviewCount+' 張，已確認待送 '+(items.length-reviewCount)+' 鍋，前往核對與重試';
                 pendingNotice.append(link);
                 for(const item of items){
                     const p=document.createElement('p');

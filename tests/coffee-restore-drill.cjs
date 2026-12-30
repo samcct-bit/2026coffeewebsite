@@ -12,7 +12,8 @@ async function rest(method,body){
 }
 async function drill(){
     assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
-    const backup=read(process.argv[2]);
+    const backup=process.argv[2].endsWith('.enc')?
+        require('./coffee-vault.cjs').recover(process.argv[2],process.argv[3]):read(process.argv[2]);
     const expected=new Map(backup.docs.map(d=>[root+d.name.slice(base.length),d.fields]));
     assert.equal(expected.size,backup.docs.length);
     const names=[...expected.keys()];
