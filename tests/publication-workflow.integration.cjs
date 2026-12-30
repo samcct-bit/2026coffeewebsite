@@ -22,6 +22,43 @@ before(async () => {
     service = createPublicationService({ db: adminDb, api, authenticate: async () => 'coffee-site-admin' });
 });
 after(async () => { if (env) await env.cleanup(); });
+test('Lot 管理限管理員、拒絕過期覆寫、封存後仍可查找',async()=>{
+    const {lotStore}=await import('../js/green_lots.js');
+    const lots=lotStore({db:adminDb,api,authenticate:async()=>true});
+    const input={code:'Test-A/12',bean:'莊園',supplier:'供應商',received:'2026-12-30'};
+    await lots.save(input);
+    const key='coffee_green_lots/lot-test-a%2F12';
+    await assertFails(getDoc(doc(publicDb,key)));
+    await assertFails(getDocs(collection(publicDb,'coffee_green_lots')));
+    await assertFails(setDoc(doc(publicDb,key),{}));
+    await assertFails(deleteDoc(doc(adminDb,key)));
+    await assertFails(updateDoc(doc(adminDb,key),{version:2,updatedAt:serverTimestamp(),code:'其他'}));
+    await assertFails(updateDoc(doc(adminDb,key),{version:2,updatedAt:serverTimestamp(),rogue:true}));
+    await assert.rejects(lots.save({...input,code:'test-a/12'}),/已存在/);
+    await lots.save({...input,archived:true},1);
+    await assert.rejects(lots.save(input,1),/已存在/);
+    assert.equal((await lots.list()).find(x=>x.code===input.code).archived,true);
+});
+
+test('歷史補登保留私有原始曲線、公開版本及舊機名，拒絕封存批號與過期草稿',async()=>{
+    const {lotStore}=await import('../js/green_lots.js');
+    const lots=lotStore({db:adminDb,api,authenticate:async()=>true});
+    const lot={code:'L-2026',bean:roast.beanName};
+    await lots.save(lot);
+    const id='lot-correction',original=await service.save(id,{...roast,machine:'Tank-200',
+        rorDatapointsJson:'[  ]'},service.newContext());
+    const change={patch:{greenLotId:lot.code,machine:'Tank200電熱',batchNumber:4,roastTime:'11:55',restDays:3},lotVersion:1};
+    const updated=await service.save(id,null,original._workspace,'manual',change);
+    assert.equal(updated.originalMachine,'Tank-200');
+    assert.equal(updated.rorDatapointsJson,'[  ]');
+    assert.equal(updated.greenLotId,lot.code);
+    assert.equal((await getDoc(doc(publicDb,'coffee_roasts',id))).exists(),false);
+    assert.equal((await service.history(id,'draft')).items.length,1);
+    await assert.rejects(service.save(id,null,original._workspace,'manual',change),/其他分頁/);
+    await lots.save({...lot,archived:true},1);
+    await assert.rejects(service.save(id,null,updated._workspace,'manual',change),/封存/);
+    await assert.rejects(service.save(id,null,updated._workspace,'manual',{patch:{beanName:'錯誤'}}),/欄位無效/);
+});
 test('私人照片預存不占鍋次，核對後同筆編號、拒絕舊版重送',async()=>{
     const {syncOne}=await import('../js/quick.js');
     const id='roast_quick_inbox',roastDate='2027-01-25',machine='Tank200電熱';

@@ -34,6 +34,7 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     if(url.pathname==='/js/publication_store.js')return js(`
       import {preparePayload,workspaceRecord} from './publication_model.js';
       export const publicationStore={
+        lots:{list:async()=>[{code:'G-1',bean:'花園'},{code:'G-2',bean:'已封存',archived:true}]},
         watchDay:(date,notify)=>{window.notifyBatch=notify;return ()=>{};},
         list:async()=>Promise.all(Object.keys(localStorage).filter(k=>k.startsWith('roast_')).map(id=>publicationStore.read(id))),
         readConfirmed:id=>publicationStore.read(id),
@@ -44,6 +45,11 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
     return route.abort();
  });
  await p.goto(base+'/roast_live.html');
+ await p.waitForSelector('#lot-codes option',{state:'attached'});
+ assert.equal(await p.locator('#lot-codes option').count(),1);
+ await p.fill('#quick [name=greenLot]','G-1');
+ await p.locator('#quick [name=greenLot]').blur();
+ assert.equal(await p.inputValue('#quick [name=bean]'),'花園');
  await p.fill('#quick [name=bean]','測試咖啡');
  assert.equal(await p.inputValue('#quick [name=batchNumber]'),'1');
  await p.evaluate(()=>window.notifyBatch(6,true));

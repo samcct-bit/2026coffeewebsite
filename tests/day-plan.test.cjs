@@ -6,7 +6,7 @@ before(async()=>{
     model=await import('../js/roast_comparison.js');
     grid=await import('../js/roast_grid.js');
 });
-const r={roastDate:'2028-02-27',machine:'A',beanName:'日曬',chargeMassG:800};
+const r={roastDate:'2028-02-27',machine:'A',beanName:'日曬',chargeMassG:800,greenLotId:'A-12'};
 test('Taipei rollover, leap day and manual reminders',()=>{
     assert.equal(grid.taipeiDay(new Date('2028-02-28T16:00Z')),'2028-02-29');
     const check=(days,done)=>plan.schedule({...r,restDays:days},'2028-02-29',done);

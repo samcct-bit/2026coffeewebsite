@@ -307,6 +307,10 @@
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         <section hidden id="pending-notice" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 text-amber-200"></section>
         <section hidden id="day-board" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 md:p-6"></section>
+        <details hidden id="lot-center" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4 md:p-6">
+            <summary class="font-bold text-brass-gold cursor-pointer">生豆 Lot · 歷史補登與跨鍋比較</summary>
+            <div></div>
+        </details>
         <section hidden id="phone-reminders" class="lg:col-span-12 min-w-0 glass-panel rounded-2xl p-4"></section>
         
         <!-- 左欄：歷史曲線篩選與列表 (col-4) -->
@@ -484,6 +488,11 @@
         import { comparisonPanel } from './js/comparison_panel.js';
         import {planFields,readPlan,batchLabel} from './js/day_plan.js';
         import {dayBoard} from './js/day_board.js';
+        import {lotCenter} from './js/lot_center.js';
+        const lots=lotCenter(document.getElementById('lot-center'),publicationStore,refreshCoffeeWorkspace,(id,prior)=>{
+            showRecordDetail(id);
+            if(!comparison?.showPair(prior))alert('此鍋沒有足夠的 ROR 點可疊圖。');
+        });
         const editPlan=document.createElement('div');
         editPlan.className='col-span-full grid gap-3 sm:grid-cols-3 text-sm';
         document.getElementById('edit-roastDate').parentElement.after(editPlan);
@@ -556,6 +565,7 @@
                 // 頁面載入只讀：種子資料匯入必須由已登入管理員明確操作。
                 roastingDatabase = fetchedRecords;
                 board(roastingDatabase);
+                lots(roastingDatabase);
                 showPending(token);
                 phone(true);
 
@@ -566,7 +576,7 @@
             } catch (err) {
                 if(token!==generation)return;
                 roastingDatabase=[];
-                board(null);clearPending();
+                board(null);lots(null);clearPending();
                 phone(false);
                 showRecordDetail(null, '無法讀取批次，請重新登入或重試');
                 console.error("[-] Cloud Firestore 連線失敗: ", err);
@@ -585,7 +595,7 @@
         mountShelf(document.getElementById('open-shelf'), () => roastingDatabase, publicationStore.shelf);
         window.addEventListener('coffee-logout', () => {
             generation++;
-            board(null);clearPending();
+            board(null);lots(null);clearPending();
             phone(false);
             roastingDatabase = [];
             showRecordDetail(null, '請登入管理員');

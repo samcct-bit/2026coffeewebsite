@@ -2,7 +2,7 @@
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const project='my-teaching-tools-01';
 const base='projects/'+project+'/databases/(default)/documents';
-const roots=['coffee_roasts','coffee_roast_drafts','coffee_catalogue','coffee_publication_history','coffee_draft_history','coffee_legacy','coffee_batch_days','coffee_reminders'];
+const roots=['coffee_roasts','coffee_roast_drafts','coffee_catalogue','coffee_publication_history','coffee_draft_history','coffee_legacy','coffee_batch_days','coffee_reminders','coffee_green_lots'];
 const folder=path.join(process.env.USERPROFILE,'CoffeeBackups');
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const canonical=v=>JSON.stringify(v,(_,o)=>o && typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]])):o);

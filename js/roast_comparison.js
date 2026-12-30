@@ -38,6 +38,7 @@ export function match(a,b) {
     if (!known(a.machine)||!known(b.machine)||machineKey(a.machine)!==machineKey(b.machine)) reasons.push('設備不同或未填');
     if (!bean) reasons.push('不同豆款');
     if (mismatch('greenLotId')) reasons.push('生豆 lot 不同');
+    if (!known(a.greenLotId)||!known(b.greenLotId)) reasons.push('生豆 Lot 未齊');
     if (mismatch('process') || mismatch('variety') || mismatch('origin')) reasons.push('產地、品種或處理法不同');
     const mass=numeric(a.chargeMassG), prior=numeric(b.chargeMassG);
     if (!(mass>0 && prior>0)) reasons.push('投豆量未填');

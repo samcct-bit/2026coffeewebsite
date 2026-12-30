@@ -2,6 +2,7 @@ import { preparePayload, buildPublicSnapshot, publishedRevision, workspaceRecord
 import { buildSensoryProfile,roastFingerprint } from './cupping_model.js';
 import {newest} from './day_plan.js';
 import {batchSync} from './batch_sync.js';
+import {lotId} from './green_lots.js';
 
 // SDK dependencies are injected so emulator tests exercise the same transactions as the browser.
 export function createPublicationService({ db, api, authenticate, uuid = () => crypto.randomUUID() }) {
@@ -110,14 +111,29 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
         return Array.from(records, ([id, item]) => workspaceRecord(id, item.published, item.draft))
             .sort(newest);
     }
-    async function save(id, record, expected, source = 'manual') {
+    async function save(id, record, expected, source = 'manual', correction=null) {
         const actor = await authenticate();
-        const payload = preparePayload(record);
-        if (!payload.beanName || !payload.roastDate) throw new Error('草稿需要豆名與烘焙日期');
         await runTransaction(db, async tx => {
             const [publishedSnapshot, draftSnapshot] = await Promise.all([tx.get(pubRef(id)), tx.get(draftRef(id))]);
             const published = data(publishedSnapshot), draft = data(draftSnapshot);
             checkVersion(published, draft, expected);
+            let payload;
+            if(correction){
+                const original=draft?.payload||published;
+                if(!original||original.inboxPending)throw Error('此筆不可補登');
+                const patch=correction.patch;
+                if(Object.keys(patch).some(k=>!['greenLotId','machine','roastTime','batchNumber','restDays'].includes(k)))
+                    throw Error('補登欄位無效');
+                if(patch.greenLotId){
+                    const lot=data(await tx.get(doc(db,'coffee_green_lots',lotId(patch.greenLotId))));
+                    if(!lot||lot.archived||lot.code!==patch.greenLotId||lot.version!==correction.lotVersion)
+                        throw Error('Lot 已變更或封存，請重新載入');
+                }
+                // Preserve exact historical JSON, photos and private fields rather than rebuilding from the view.
+                payload={...(draft?original:preparePayload(original)),...patch};
+                if(patch.machine&&!original.originalMachine)payload.originalMachine=original.machine||'未提供';
+            }else payload=preparePayload(record);
+            if (!payload.beanName || !payload.roastDate) throw new Error('草稿需要豆名與烘焙日期');
             const reminder=await planReminder(tx,id,payload,draft?.payload);
             await reserve(tx,id,draft?.payload,payload,(!draft||draft.payload?.inboxPending===true)&&!published&&source==='roast'&&!!payload.quickToken&&payload.autoBatch===true);
             reminder();

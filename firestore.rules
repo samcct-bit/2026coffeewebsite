@@ -151,6 +151,24 @@ service cloud.firestore {
           && first.form.grinder == second.form.grinder && first.form.grindSetting == second.form.grindSetting
           && first.form.doseG == second.form.doseG && first.form.vesselMl == second.form.vesselMl));
     }
+    // 生豆批號與採購備註僅管理員可讀寫，保留封存紀錄。
+    match /coffee_green_lots/{lot} {
+      function validLot(version) {
+        let d = request.resource.data;
+        return lot.matches('lot-.+') && lot.size() <= 1304 && d.keys().hasOnly(['code','bean','supplier','received','note','archived','updatedAt','version'])
+          && d.code is string && d.code.size() > 0 && d.code.size() <= 100
+          && d.bean is string && d.bean.size() > 0 && d.bean.size() <= 240
+          && d.supplier is string && d.supplier.size() <= 100
+          && d.received is string && (d.received == '' || d.received.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+          && d.note is string && d.note.size() <= 500 && d.archived is bool
+          && d.version is int && d.version == version && d.updatedAt == request.time;
+      }
+      allow read: if isCoffeeAdmin();
+      allow create: if isCoffeeAdmin() && validLot(1);
+      allow update: if isCoffeeAdmin() && request.resource.data.code == resource.data.code
+        && validLot(resource.data.version + 1);
+      allow delete: if false;
+    }
     // 豆單展示設定僅存公開資訊。
     match /coffee_catalogue/{group} {
       allow read: if true;

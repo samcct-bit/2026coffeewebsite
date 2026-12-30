@@ -8,10 +8,12 @@ const fakeStore = [
     "import {workspaceRecord, preparePayload, buildPublicSnapshot} from '/js/publication_model.js';",
     "const id='publication-ui-test'; let pub={id,beanName:'測試莊園',origin:'哥倫比亞',roastLevel:'淺焙',machine:'盧貝斯1kg全熱風',roastDate:'2026-10-17',flavorTop:'原始花香',flavorMid:'原始蜂蜜',flavorBase:'原始回甘',storyCopy:'原本公開故事',process:'水洗',variety:'Java',rorDatapointsJson:JSON.stringify([{time:'00:00',bt:180,ror:8},{time:'01:00',bt:190,ror:6}]),timelineActionsJson:'[]'}; let draft=null, previous=null, seq=0;",
     "pub.fcTime='08:00';pub.dropTime='09:00';pub.tpTime='01:00';pub.chargeMassG=1000;pub.dropMassG=880;pub.rorDatapointsJson=JSON.stringify([{timeStr:'00:00',timeS:0,beanTemp:180,ror:8,note:''},{timeStr:'08:00',timeS:480,beanTemp:190,ror:6,note:''},{timeStr:'09:00',timeS:540,beanTemp:196,ror:6,note:''}]);",
-    "const current=()=>workspaceRecord(id,pub,draft);",
+    "const current=()=>({...workspaceRecord(id,pub,draft),greenLotId:'test-lot'});",
+    "let lots=[];",
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
     "export const publicationStore={newContext:()=>({version:null,publishedExists:false,publishedRevision:0}),list:async()=>[current(),{...current(),id:'prior',roastDate:'2026-10-01',restDays:'',batchNumber:'',roastTime:''}],read:async()=>current(),",
+    "lots:{list:async()=>lots,save:async data=>{lots=[{...data,version:1}]}},",
     "shelf:{list:async()=>new Map(),save:async(g,changes)=>{window.shelfResult={key:g.key,...changes}}},",
     "historyIds:async()=>['deleted-id'],history:async()=>({items:[{version:'v1',archivedAt:new Date(),action:'remove',record:{beanName:'<b>已刪除</b>',roastDate:'2026-10-16'}}].map(x=>({...x,archivedAt:{toDate:()=>new Date()}}))}),",
     "restore:async(batch,kind,version)=>{window.recoveryArgs=[batch,kind,version];return current();},",
@@ -68,6 +70,25 @@ const server = http.createServer(async (req, res) => {
         page.on('dialog', dialog => dialog.accept());
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
+        await page.click('#lot-center > summary');
+        await page.click('#lot-center details summary');
+        await page.fill('#lot-center [aria-label="生豆批號"]','test-lot');
+        await page.fill('#lot-center [aria-label="生豆名稱"]','測試莊園');
+        await page.fill('#lot-center [aria-label="私人備註"]','<b>私人資料</b>');
+        await page.getByText('儲存 Lot',{exact:true}).click();
+        await page.getByText(/1 個使用中 Lot/).waitFor();
+        await page.selectOption('#lot-center [aria-label="依 Lot 篩選"]','lot:test-lot');
+        await page.getByText('比較同款',{exact:true}).first().click();
+        await page.getByText('疊圖比較',{exact:true}).first().click();
+        await page.waitForSelector('#comparison-output canvas');
+        await page.click('#comparison-panel summary');
+        await page.fill('#lot-center [aria-label="搜尋豆名、批號、設備或日期"]','2026-10-17');
+        await page.fill('#lot-center [aria-label="補登入豆時間"]','09:21');
+        await page.getByText('預覽變更',{exact:true}).click();
+        await page.getByText(/確認儲存 1 鍋草稿/).waitFor();
+        assert.match(await page.innerText('#lot-center'),/09:21/);
+        assert.deepEqual(await page.evaluate(()=>window.publicationTest.operations),[]);
+        await page.click('#lot-center > summary');
         await page.click('#phone-reminders button:first-of-type');
         await page.locator('#phone-reminders').getByText(/測試通知已送交/).waitFor();
         await page.click('#phone-reminders button:last-of-type');

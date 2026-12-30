@@ -50,14 +50,15 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     select.style.maxWidth='100%';
     select.setAttribute('aria-label','歷史批次');
     select.add(new Option('選擇比較批次（可只查看本批杯測）',''));
-    details.addEventListener('toggle',()=>{
+    function loadChoices(){
         if(!details.open||choices)return;
         choices=candidates(record,rows);
         for (const {b,lot,bean,reasons} of choices) {
             const type=reasons.length?'僅供對照':lot?'同 lot':bean?'同款':'其他';
-            select.add(new Option([type,batchLabel(b),b.beanName,b.machine,b.id].join(' · '),b.id));
+            select.add(new Option([type,batchLabel(b),b.beanName,b.greenLotId||'無 Lot',b.machine,b.id].join(' · '),b.id));
         }
-    });
+    }
+    details.addEventListener('toggle',loadChoices);
     const align=el('input');
     align.type='checkbox';
     align.id='align-fc';
@@ -133,6 +134,12 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     root.append(details);
     report();
     return {id:record.id,context:record._workspace,
+        showPair(id){
+            details.open=true;loadChoices();
+            select.value=id;
+            if(!select.value)return false;
+            draw();details.scrollIntoView({block:'start'});return true;
+        },
         read:()=>active?evidence(comparison,cup):{},
         destroy(){ active=false; chart?.destroy(); root.replaceChildren(); }};
 }

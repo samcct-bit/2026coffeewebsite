@@ -81,7 +81,7 @@ export async function syncOne(store,item) {
 
 export function mountQuick(store) {
     const root=document.getElementById('quick');
-    if(root.childElementCount){root.resumeDay?.();return;}
+    if(root.childElementCount){root.resumeDay?.();root.reloadLots?.();return;}
     if(new URLSearchParams(location.search).has('id') || new URLSearchParams(location.search).has('editId'))return;
     root.innerHTML=`<details class="glass-panel rounded-2xl p-5" open>
       <summary class="font-bold cursor-pointer">快速記一鍋 · 上傳照片核對曲線</summary>
@@ -93,7 +93,7 @@ export function mountQuick(store) {
         <div id="quick-plan" class="grid grid-cols-3 gap-2 md:col-span-3"></div>
         <small class="md:col-span-3"><strong id="batch-sync"></strong> 自動鍋次以同步結果為準，手動輸入可指定鍋次。養豆預設 7 天，清空可關閉提醒。</small>
         <label>烘豆機（各自編號）<select required name="machine" class="border rounded p-2 block w-full text-base min-h-11"></select></label>
-        <label>生豆 lot（選填）<input maxlength="100" name="greenLot" class="border rounded p-2 block w-full" placeholder="生豆批號，供後續杯測對照"></label>
+        <label>生豆 Lot（選填）<input maxlength="100" name="greenLot" list="lot-codes" class="border rounded p-2 block w-full" placeholder="選擇或輸入生豆批號"><datalist id="lot-codes"></datalist></label>
         <label class="md:col-span-3"><input type="checkbox" name="protect"> 選圖時先將壓縮照片、豆名、日期與機型存入私人雲端收件匣（先填豆名，不會發布）</label>
         <label>曲線照片（選填）<input name="image" class="block w-full" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <section hidden class="md:col-span-3 min-w-0" id="quick-review"></section>
@@ -109,6 +109,22 @@ export function mountQuick(store) {
       <div id="inbox-review"></div><div id="quick-list"></div></section></details>`;
     const form=root.querySelector('form'),fields=form.elements, list=root.querySelector('#quick-list');
     const status=root.querySelector('[role=status]');
+    const codes=root.querySelector('#lot-codes');
+    let lotVersion=0;
+    root.reloadLots=async()=>{
+        const version=++lotVersion;
+        try{
+            const lots=await store.lots?.list()||[];
+            if(version!==lotVersion)return;
+            codes.replaceChildren(...lots.filter(l=>!l.archived).map(l=>new Option(l.bean,l.code)));
+        }catch{if(version===lotVersion)codes.replaceChildren();}
+    };
+    fields.greenLot.onchange=()=>{
+        const opt=Array.from(codes.options).find(o=>o.value===fields.greenLot.value);
+        if(opt&&!fields.bean.value.trim())fields.bean.value=opt.text;
+    };
+    window.addEventListener('coffee-logout',()=>{lotVersion++;codes.replaceChildren();});
+    root.reloadLots();
     const params=new URLSearchParams(location.search),plan=root.querySelector('#quick-plan');
     planFields(plan,{},true);
     machineOptions(fields.machine);
