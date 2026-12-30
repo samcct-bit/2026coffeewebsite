@@ -142,9 +142,24 @@ export function mountQuick(store) {
         },fields.machine.value);
     }
     fields.machine.onchange=()=>{
-        try{localStorage.setItem('coffee.machine',fields.machine.value);}catch{}
-        connect();manual=false;
-        fields.batchNumber.value=numberOf({batchNumber:last()+1})||'';
+        const update=()=>{
+            try{localStorage.setItem('coffee.machine',fields.machine.value);}catch{}
+            connect();manual=false;
+            fields.batchNumber.value=numberOf({batchNumber:last()+1})||'';
+        };
+        if(active&&review&&host.switchMachine){
+            const machine=fields.machine.value;
+            const previous=active._form.machine;
+            return run(async()=>{
+                const next=await host.switchMachine(machine);
+                if(!next){fields.machine.value=previous;return;}
+                if(typeof next==='function')review=next;
+                active._form.machine=machine;
+                submit.formNoValidate=!!fields.photoOnly?.checked;
+                update();
+            });
+        }
+        update();
     };
     root.resumeDay=()=>{connect();if(!busy)run(async()=>{});};
     window.addEventListener('coffee-logout',()=>{stop?.();remote=0;sync.textContent='';});
@@ -246,6 +261,7 @@ export function mountQuick(store) {
         submit.formNoValidate=false;
         host.hidden=true;
         host.oninput=null;
+        host.switchMachine=null;
         host.replaceChildren();
         submit.textContent='儲存並同步到烘焙資料庫';
     }
@@ -258,7 +274,7 @@ export function mountQuick(store) {
         active=item;photo=item.rorPhotoEvidence;clear.hidden=false;
         status.textContent='本機已保留，正在辨識照片…';
         const {reviewPhoto}=await import('./quick_review.js');
-        review=await reviewPhoto(host,source,photo);
+        review=await reviewPhoto(host,source,photo,{machine:fields.machine.value});
         host.hidden=false;
         submit.textContent='確認並同步到烘焙資料庫';
         status.textContent=(item._inboxVersion?'雲端已保留照片。':'本機已保留照片。')+(item._error||'')+'請核對後儲存，手動修改尚未同步。';

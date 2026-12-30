@@ -185,6 +185,9 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.fill('#form-drop-time','11:14');
  if(fixture){
     assert.ok(await p.isVisible('#form-container details:first-child img'));
+    await p.waitForSelector('#form-container [data-photo] canvas');
+    await p.click('#form-container [data-toggle]');
+    assert.ok(await p.isHidden('#form-container [data-photo] canvas'));
     assert.equal(await p.inputValue('#form-drop-time'),'11:14');
  }else{
     await p.locator('.grid-temp').first().fill('180');

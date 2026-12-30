@@ -59,6 +59,27 @@ export function attachPhoto(data,save){
         const tip=document.createElement('p');
         tip.textContent='本鍋已有紀錄，照片僅供比對。';
         host.prepend(tip);
+        if(data.photoReadout)image.onload=async()=>{
+            try{
+                const {scale,corners,mode}=JSON.parse(data.photoReadout);
+                if(!Array.isArray(corners)||corners.length!==4)return;
+                const [{panel},{valid},{project}]=await Promise.all([import('./photo_overlay.js'),import('./chart_reader.js'),import('./auto_curve.js')]);
+                if(!valid(scale))return;
+                const wrap=document.createElement('div'),tools=document.createElement('div');
+                wrap.dataset.photo='';wrap.style.position='relative';
+                const canvas=document.createElement('canvas');
+                canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+                image.style.cssText='display:block;width:100%';
+                wrap.append(image,canvas);host.append(tools,wrap);
+                const width=image.naturalWidth,height=image.naturalHeight;
+                const box=corners.map(({x,y})=>({x:x*width,y:y*height}));
+                const paint=panel(tools,{width,height},data.machine,scale,()=>false);
+                tools.querySelector('details').remove();
+                const [min,sec]=String(data.dropTime||'').split(':').map(Number);
+                paint(box,scale,data.rorDatapoints||[],data.timelineActions||[],min*60+sec,
+                    mode==='rubasse'?project(box):null);
+            }catch{tip.textContent='無法還原疊圖，請使用原圖比對。';}
+        };
         image.src=url;
         return;
     }

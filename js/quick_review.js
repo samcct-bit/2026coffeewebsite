@@ -1,3 +1,6 @@
+import {defaults,grid as findGrid,scan,warning} from './chart_reader.js';
+import {settings,panel} from './photo_overlay.js';
+import {machines,machineKey} from './machines.js';
 const stages=[['tp','回溫'],['fc','一爆'],['drop','下豆']];
 function seconds(value){
     const match=/^(\d{1,3}):([0-5]\d)$/.exec(value.trim());
@@ -48,20 +51,34 @@ function draw(canvas,points,drop){
 }
 
 export async function reviewPhoto(host,source,photo,existing={}){
-    let result={},trace;
+    let result={},trace,project;
     try{
         const reader=await import('./auto_curve.js');
         trace=reader.trace;
+        project=reader.project;
         result=reader.recognize(source) || {};
     }catch(error){console.warn('無法自動辨識曲線',error);}
-    const corners=result.corners;
-    const located=Array.isArray(corners) && corners.length===4 &&
+    const key=machineKey(existing.machine);
+    let corners=result.corners,scale=defaults;
+    const native=Array.isArray(corners) && corners.length===4 &&
         corners.every(c=>Number.isFinite(c?.x)&&Number.isFinite(c?.y));
+    let generic=!native,located=native;
+    if(generic){
+        scale=settings(existing.machine);
+        corners=findGrid(source);
+        located=!!corners;
+        result={};
+    }
     host.innerHTML=`
       <h3 class="font-bold">核對照片與估讀結果</h3>
-      <p>適用 RUBASSE 15 分鐘完整畫面。請比對右下方事件表，時間用分:秒。綠線為 ROR，紅火藍風是估值，短暫調整可能漏讀。</p>
+      <p data-mode></p>
+      <p>時間用分:秒。照片為估讀，短暫調整可能漏讀。請核對圖框、刻度、時間與風火。</p>
+      <div data-calibration></div>
       <div class="grid md:grid-cols-2 gap-3">
-        <img class="w-full" alt="本鍋曲線照片">
+        <div style="position:relative;align-self:start;min-width:0" data-photo>
+          <img class="w-full" style="display:block;width:100%" alt="本鍋曲線照片">
+          <canvas style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" aria-label="照片曲線疊圖"></canvas>
+        </div>
         <div>
           <div class="grid gap-2 items-center" style="grid-template-columns:auto 1fr 1fr">
             <span>事件</span><span>分:秒</span><span>豆溫 °C</span>
@@ -77,8 +94,10 @@ export async function reviewPhoto(host,source,photo,existing={}){
       <div class="grid md:grid-cols-2 gap-3">
         <details open><summary>校正 ROR（空白代表缺測）</summary><div id="quick-points" class="grid grid-cols-2 gap-2 max-h-56 overflow-auto"></div></details>
         <details open><summary>校正風火（時間、火力、風門）</summary><div id="quick-events" class="max-h-56 overflow-auto"></div>
-        <button type="button" class="border rounded p-2">新增風火紀錄</button></details>
+        <button type="button" data-add class="border rounded p-2">新增風火紀錄</button></details>
       </div>
+      <p data-quality aria-live="polite"></p>
+      <label class="block py-2" data-check hidden><input type="checkbox"> 已核對通用讀圖的圖框、線色與刻度</label>
       <label class="block py-2"><input type="checkbox" name="photoOnly"> 只存照片與豆名、日期，略過事件、曲線及風火</label>`;
     const find=selector=>host.querySelector(selector);
     const fields=host.closest('form').elements;
@@ -95,10 +114,38 @@ export async function reviewPhoto(host,source,photo,existing={}){
     const grid=find('#quick-points'),rows=find('#quick-events');
     const drop=()=>seconds(fields.dropTime.value);
     let points=[],tracedAt,dirty=false;
+    const check=find('[data-check]'),ok=check.querySelector('input');
+    function mode(){
+        find('[data-mode]').textContent=(machines[key]||existing.machine||'其他機型')+' · '+(generic?
+            '通用格線估讀（未經此畫面校準）。請填下豆時間並核對刻度。':'盧貝斯 15 分鐘版型 · 綠線 ROR、紅火藍風');
+    }
+    mode();
+    const paint=panel(find('[data-calibration]'),source,existing.machine,settings(existing.machine),next=>{
+        const box=findGrid(source);
+        if(!box){hint.textContent='找不到完整格線，請重新拍攝或只存照片。';return false;}
+        if(drop()>next.minutes*60){hint.textContent='下豆時間超過橫軸範圍。';return false;}
+        if(dirty&&!confirm('重新估讀將清除手動修改，確定繼續？'))return false;
+        generic=true;located=true;scale=next;corners=box;mode();
+        populate(extract());
+        return true;
+    });
+    find('[data-options]').open=generic;
+    const extract=()=>generic?scan(source,corners,drop()||scale.minutes*60,scale):trace(source,corners,drop());
     function refresh(){
         find('output').value=ratio(seconds(fields.fcTime.value),drop())||'—';
         chart.hidden=!points.length;
-        if(points.length)draw(find('canvas'),points,drop());
+        if(points.length)draw(chart.querySelector('canvas'),points,drop());
+        let weak=0;
+        points.forEach((pt,i)=>{
+            const msg=warning(pt,points[i-1],points[i+1]);
+            if(msg)weak++;
+            const label=grid.children[i];
+            label.firstChild.textContent=pt.timeStr+(msg?' ⚠ '+msg:'');
+            label.style.borderLeft=msg?'4px solid #e5a221':'';
+        });
+        find('[data-quality]').textContent='低可信度或缺測 '+weak+' 點 · 風火估值請逐筆核對。';
+        check.hidden=!generic||!(points.length||rows.childElementCount&&located);
+        paint(corners,scale,points,rows,drop(),!generic&&project?.(corners));
     }
     function addEvent(event){
         const row=document.createElement('div');
@@ -107,7 +154,7 @@ export async function reviewPhoto(host,source,photo,existing={}){
         for(const [key,label] of [['time','分:秒'],['burner','火力'],['damper','風門']]){
             const field=document.createElement('label'),input=document.createElement('input');
             field.className='min-w-0 text-xs';
-            field.textContent=label;
+            field.textContent=label+(event.estimated&&key!=='time'?' ⚠':'');
             input.className='block min-w-0 w-full border rounded p-2 text-sm';
             input.placeholder=label;
             input.setAttribute('aria-label',label);
@@ -119,13 +166,14 @@ export async function reviewPhoto(host,source,photo,existing={}){
         remove.type='button';
         remove.textContent='移除';
         remove.className='shrink-0';
-        remove.onclick=()=>{dirty=true;row.remove();};
+        remove.onclick=()=>{dirty=true;row.remove();refresh();};
         row.append(remove);
         rows.append(row);
     }
-    find('button').onclick=()=>{dirty=true;addEvent({temp:'未辨識',note:''});};
+    find('[data-add]').onclick=()=>{dirty=true;addEvent({temp:'未辨識',note:''});refresh();};
     rows.oninput=()=>{dirty=true;};
     function populate(data){
+        ok.checked=false;
         tracedAt=drop();
         dirty=false;
         points=(data.points||[]).map(p=>({...p,ror:p.ror===''?null:p.ror??null}));
@@ -148,15 +196,15 @@ export async function reviewPhoto(host,source,photo,existing={}){
             grid.append(label);
         }
         for(const event of data.events||[])addEvent(event);
-        hint.textContent=!located?'無法可靠辨識。請重拍完整螢幕，或手填事件、勾選只存照片。':
-            !(drop()>0)?'補上下豆時間後會重新估讀曲線。':
-            points.some(p=>p.ror!=null)?'ROR 估讀 '+points.filter(p=>p.ror!=null).length+' 點，風火候選 '+rows.childElementCount+' 筆。請核對後再存。':'未讀到 ROR，可補值或只存照片。';
+        hint.textContent=!located?'無法可靠辨識。請正面橫拍完整螢幕，或手填事件、勾選只存照片。':
+            !(drop()>0)?'請填寫下豆時間。全軸預覽可能包含下豆後的資料，填入後將重新估讀。':
+            'ROR 估讀 '+points.filter(p=>p.ror!=null).length+' 點，風火候選 '+rows.childElementCount+' 筆。無讀值時請核對線色或只存照片。';
         refresh();
     }
     function retrace(){
         if(!located || !(drop()>0) || tracedAt===drop())return;
-        if(drop()>900){
-            hint.textContent='圖框僅支援 15 分鐘內的曲線。請核對下豆時間或選擇只存照片。';
+        if(drop()>scale.minutes*60){
+            hint.textContent='下豆時間超出圖框，請核對刻度或選擇只存照片。';
             return;
         }
         if(dirty && !confirm('重新估讀會取代目前的 ROR 與風火修改，確定繼續？')){
@@ -164,22 +212,37 @@ export async function reviewPhoto(host,source,photo,existing={}){
             refresh();
             return;
         }
-        try{populate(trace(source,corners,drop()));}
+        try{populate(extract());}
         catch{
             fields.dropTime.value=Number.isFinite(tracedAt)?stamp(tracedAt):'';
             refresh();
             hint.textContent='無法重新估讀，已保留原資料。請核對下豆時間或只存照片。';
         }
     }
-    if(located && existing.dropTime && result.dropTime!==existing.dropTime){
-        populate(trace(source,corners,drop()));
+    if(generic&&located&&!drop()){
+        populate(extract());
+    }else if(located && existing.dropTime && result.dropTime!==existing.dropTime && drop()>0&&drop()<=scale.minutes*60){
+        populate(extract());
     }else populate(located?result:{});
     if(!points.length && !rows.childElementCount && drop()>0){tracedAt=NaN;retrace();}
     host.oninput=refresh;
     fields.dropTime.onchange=retrace;
+    host.switchMachine=async machine=>{
+        if(!generic){
+            find('[data-mode]').textContent=machine+' · 已偵測盧貝斯 15 分鐘版型，請確認機型。';
+            return true;
+        }
+        if(!confirm('切換機型將用同一張照片重新估讀，未儲存的修正會清除。繼續嗎？'))return false;
+        return reviewPhoto(host,source,photo,{...existing,machine});
+    };
     return ()=>{
         if(fields.photoOnly.checked)return {};
-        if(located && drop()>900)throw Error('圖框下豆時間上限為 15:00，請核對或只存照片。');
+        if(generic&&located&&(points.length||rows.childElementCount)&&!(drop()>0))throw Error('請填寫下豆時間後核對讀值。');
+        if(find('[data-calibration]').dataset.changed)throw Error('請先套用變更後的讀圖設定。');
+        if(generic&&fields.machine&&machineKey(fields.machine.value)!==key)
+            throw Error('機型已變更，請改回原機型或重新選取照片。');
+        if(located && drop()>scale.minutes*60)throw Error('下豆時間超過圖框，請核對或只存照片。');
+        if(!check.hidden&&!ok.checked)throw Error('請核對通用讀圖的圖框、線色與刻度，再勾選確認。');
         if(located && drop()>0 && tracedAt!==drop()){
             retrace();
             throw Error('請核對重新估讀結果後再確認。');
@@ -205,12 +268,14 @@ export async function reviewPhoto(host,source,photo,existing={}){
             last=s;
             const burner=fire.value.trim(),damper=fan.value.trim();
             if(!burner && !damper)throw Error('請填寫風火或移除空白列。');
-            return {...row.original,time:stamp(s),burner,damper};
+            const edited=row.original.time!==stamp(s)||row.original.burner!==burner||row.original.damper!==damper;
+            return {...row.original,time:stamp(s),burner,damper,confidence:edited?'edited':'low'};
         });
         if(points.length && (!(drop()>0)||points.some(p=>p.timeS>drop())))throw Error('請核對下豆時間與曲線範圍。');
         if(!previous && !stages.some(([key])=>record[key+'Temp']!=null) && !events.length && !points.some(p=>p.ror!=null))
             throw Error('請補上資料或明確勾選只存照片。');
-        const reviewed=points.map(p=>({...p}));
+        const reviewed=points.map((p,i)=>({...p,confidence:p.rorBasis==='manual'?'manual':
+            warning(p,points[i-1],points[i+1])?'low':'estimate'}));
         for(const [key,label] of stages){
             const timeStr=record[key+'Time'],beanTemp=record[key+'Temp'];
             if(!timeStr || beanTemp==null)continue;
@@ -223,6 +288,8 @@ export async function reviewPhoto(host,source,photo,existing={}){
             Object.assign(point,{beanTemp,temperatureBasis:'reviewed-photo-event',note:label});
         }
         reviewed.sort((a,b)=>a.timeS-b.timeS);
-        return {...record,rorDatapointsJson:JSON.stringify(reviewed),timelineActionsJson:JSON.stringify(events)};
+        return {...record,photoReadout:JSON.stringify({mode:generic?'grid':'rubasse',scale,
+            corners:corners?.map(({x,y})=>({x:x/source.width,y:y/source.height}))}),
+            rorDatapointsJson:JSON.stringify(reviewed),timelineActionsJson:JSON.stringify(events)};
     };
 }
