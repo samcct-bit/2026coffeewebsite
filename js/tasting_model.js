@@ -35,19 +35,42 @@ export function nextStep(n){
     if(n.acid>=4&&n.sweet<=2)return '先排除萃取不足。若複測仍酸強甜弱，下一鍋只試延長一爆後發展時間，記錄實際秒數再盲測。';
     return '保留本鍋作基準，固定養豆天數與沖煮條件，換日盲測確認風味能否重現。';
 }
-export async function quickSummary(batch,rows){
-    const signature=await roastFingerprint(batch),byDay=new Map();
-    for(const r of [...rows].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))){
-        if(r.batchId!==batch.id||r.signature!==signature||!r.note?.blind||r.note.concern!=='無明顯異常')continue;
-        try{validate(r.note,batch.roastDate);}catch{continue;}
-        if(!byDay.has(r.note.date))byDay.set(r.note.date,r.note);
+export function roastAge(roastDate,date=taipeiDate()){
+    if(!validDate(roastDate)||!validDate(date)||date<roastDate)return null;
+    return (Date.parse(date)-Date.parse(roastDate))/86400000;
+}
+export async function tastingReport(batch,rows){
+    const signature=await roastFingerprint(batch),byDay=new Map(),excluded={},timeline=[];
+    const skip=reason=>{excluded[reason]=(excluded[reason]||0)+1;};
+    const newest=(a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)
+        ||(b.createdAt?.nanoseconds||0)-(a.createdAt?.nanoseconds||0);
+    for(const r of [...rows].sort(newest)){
+        if(r.batchId!==batch.id||r.signature!==signature){skip('不同批次或舊版資料');continue;}
+        const n=r.note;
+        try{validate(n,batch.roastDate);}catch{skip('紀錄不完整');continue;}
+        let reason='';
+        if(n.concern!=='無明顯異常')reason=n.concern+'待複測';
+        else if(!n.blind)reason='未確認盲測';
+        else if(byDay.has(n.date))reason='同日已有較新合格紀錄';
+        if(reason)skip(reason);
+        else byDay.set(n.date,n);
+        timeline.push({age:roastAge(batch.roastDate,n.date),note:n,reason});
     }
-    if(byDay.size<2)return null;
-    const notes=[...byDay.values()],stats={days:notes.length};
+    timeline.sort((a,b)=>a.age-b.age);
+    const notes=[...byDay.values()],stats={days:notes.length},unstable=[],repeated={};
+    for(const key of Object.keys(descriptors)){
+        const counts=new Map();
+        for(const n of notes)for(const w of terms(n[key]))counts.set(w,(counts.get(w)||0)+1);
+        repeated[key]=[...counts].filter(([,count])=>count>=2).sort((a,b)=>b[1]-a[1]);
+    }
     for(const k of Object.keys(scales)){
+        if(!notes.length)break;
         const v=notes.map(n=>n[k]);
-        if(Math.max(...v)-Math.min(...v)>1)return null;
+        if(Math.max(...v)-Math.min(...v)>1)unstable.push(scales[k]);
         stats[k]=Math.round(10*v.reduce((a,b)=>a+b,0)/v.length)/10;
     }
-    return stats;
+    return {timeline,excluded,days:notes.length,repeated,unstable,stats:notes.length>=2&&!unstable.length?stats:null};
+}
+export async function quickSummary(batch,rows){
+    return (await tastingReport(batch,rows)).stats;
 }

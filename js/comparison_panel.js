@@ -1,4 +1,5 @@
-import {quickSummary} from './tasting_model.js';
+import {tastingReport} from './tasting_model.js';
+import {tastingTimeline} from './tasting_timeline.js';
 import { candidates, compare, curve, calibration, evidence } from './roast_comparison.js';
 import { CATEGORY_NAMES } from './cupping_model.js';
 import {batchLabel} from './day_plan.js';
@@ -116,12 +117,11 @@ export function comparisonPanel(root,record,rows,loadSessions,loadQuick) {
         try {
             const data=await calibration(record,await loadSessions(record.id));
             const notes=await loadQuick?.(record.id)||[];
-            const stats=await quickSummary(record,notes);
+            const summary=await tastingReport(record,notes);
             if(!active) return;
-            quick=stats;
+            quick=summary.stats;
             review.replaceChildren();
-            if(stats)review.append(gold('單杯快記 · '+stats.days+' 天，平均強度（1–5）｜ 酸 '+stats.acid+' · 甜 '+stats.sweet+' · 苦 '+stats.bitter));
-            else if(notes.length)review.append(note('快記尚不納入 AI。需同批至少兩天、未看提示、無明顯異常，且各強度差不超過 1 級。'));
+            if(notes.length)review.append(tastingTimeline(summary));
             if(data.count) {
                 cup=data;
                 review.append(gold((data.count===2?'不同日複測交集':'單場重複觀察')+' · '+data.dates.join('、')));

@@ -25,3 +25,23 @@ test('快記只彙整同鍋跨日穩定盲測，不傳送自由文字',async()=>
     {blind:false},{concern:'焦苦'},{acid:1}].map(ch=>({...second,note:{...second.note,...ch}}))])
     assert.equal(await m.quickSummary(record,[first,extra]),null);
 });
+test('養豆日數以日曆換日，含跨年與閏年',()=>{
+ assert.equal(m.roastAge('2024-02-28','2024-03-01'),2);
+ assert.equal(m.roastAge('2025-12-31','2026-01-01'),1);
+ assert.equal(m.roastAge(note.date,note.date),0);
+ assert.equal(m.roastAge(note.date,record.roastDate),null);
+ assert.equal(m.roastAge('2026-02-29',note.date),null);
+});
+test('養豆趨勢保留同日多杯，只用最新合格盲測計算重現天數',async()=>{
+ const row=(ns,change)=>({batchId:'a',signature:sig,note:{...note,...change},createdAt:{seconds:1,nanoseconds:ns}});
+ const rows=[row(1,{acid:1}),row(2,{}),row(3,{concern:'乾澀'}),row(4,{blind:false}),
+    row(5,{date:'2026-10-03'}),{...row(6,{}),signature:'old'},row(7,{acid:0})];
+ const report=await m.tastingReport(record,rows);
+ assert.deepEqual(report.timeline.map(t=>t.age),[2,9,9,9,9]);
+ assert.deepEqual(report.stats,{days:2,acid:4,sweet:2,bitter:1});
+ assert.deepEqual(report.repeated,{flavor:[['莓果',2]],mouthfeel:[['滑順',2]],aftertaste:[]});
+ assert.equal(Object.values(report.excluded).reduce((a,b)=>a+b),5);
+ const inconsistent=await m.tastingReport(record,[...rows,row(8,{date:'2026-10-11',acid:2})]);
+ assert.equal(inconsistent.stats,null);
+ assert.deepEqual(inconsistent.unstable,['酸質']);
+});

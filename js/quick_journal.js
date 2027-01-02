@@ -1,4 +1,5 @@
-import {scales,descriptors,concerns,validate,differences,nextStep} from './tasting_model.js';
+import {scales,descriptors,concerns,validate,differences,nextStep,tastingReport,roastAge} from './tasting_model.js';
+import {tastingTimeline} from './tasting_timeline.js';
 import {taipeiDate,roastFingerprint} from './cupping_model.js';
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 export function quickJournal(root,store){
@@ -21,6 +22,12 @@ export function quickJournal(root,store){
             fields[k]=input;label.append(input);form.append(label);return input;
         }
         const date=field('date','品飲日期','date');date.value=date.max=taipeiDate();date.min=batch.roastDate;
+        const age=node('small');
+        function updateAge(){
+            const days=roastAge(batch.roastDate,date.value);
+            age.textContent=days===null?'請確認品飲日期':'烘焙後第 '+days+' 天 · 烘焙當天為第 0 天';
+        }
+        form.append(age);date.oninput=updateAge;updateAge();
         const group=node('div');group.className='rounds';
         for(const [k,title] of Object.entries(scales)){
             const label=node('label',title+'強度'),select=node('select');
@@ -36,7 +43,7 @@ export function quickJournal(root,store){
         label.append(concern);form.append(label);
         field('blind',' 本場品飲前未查看風味或 AI 提示　','checkbox');
         const submit=node('button','儲存快記並對照');submit.type='submit';form.append(submit);
-        const reveal=node('button','查看既有快記與對照');reveal.type='button';
+        const reveal=node('button','查看養豆趨勢與既有快記（會揭露提示）');reveal.type='button';
         const actions=node('div');actions.className='actions';actions.append(reveal);
         root.append(heading,intro,form,message,actions,history);
         let exposed=false,requestId=crypto.randomUUID();
@@ -68,8 +75,10 @@ export function quickJournal(root,store){
         }
         reveal.onclick=()=>run(async()=>{
             const records=await store.listQuick(batch.id),signature=await roastFingerprint(batch);
+            const report=await tastingReport(batch,records);
             if(version!==epoch)return;
             history.replaceChildren();if(records.length)expose();
+            if(records.length)history.append(tastingTimeline(report));
             for(const r of records)display(r,r.signature===signature);
             message.textContent=records.length?'已顯示提示。本次頁面後續快記不列為盲測。':'尚無快記。';
         });
@@ -84,9 +93,15 @@ export function quickJournal(root,store){
                 const saved=await store.saveQuick(batch,note,requestId);
                 if(version!==epoch)return;
                 requestId=crypto.randomUUID();
-                dirty=false;form.reset();date.value=taipeiDate();expose();
+                dirty=false;form.reset();date.value=taipeiDate();updateAge();expose();
                 message.textContent='快記已鎖定。這是單杯觀察，建議異日複測。';
                 history.replaceChildren();display(saved,true);
+                try{
+                    const report=await tastingReport(batch,await store.listQuick(batch.id));
+                    if(version===epoch)history.prepend(tastingTimeline(report));
+                }catch{
+                    if(version===epoch)message.textContent='快記已鎖定。趨勢讀取失敗，請稍後點選查看養豆趨勢，無需重存。';
+                }
             });
         };
     };

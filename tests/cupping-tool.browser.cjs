@@ -7,7 +7,7 @@ const original={id:'cupping-ui-test',beanName:'杯測介面測試豆',roastDate:
 let record=structuredClone(original),seq=0;window.cuppingFixture={sessions:[],public:structuredClone(original),adopted:null};
 export const publicationStore={list:async()=>[structuredClone(record)]};
 export const cuppingStore={listQuick:async()=>window.quickRows||[],saveQuick:async(batch,note)=>{
- const row={note,reference:{source:'ai',words:'柑橘、茶香'}};window.quickRows=[row];return row;
+ const row={batchId:batch.id,signature:await roastFingerprint(batch),note,reference:{source:'ai',words:'柑橘、茶香'}};window.quickRows=[row];return row;
 },newId:()=> 'cupping-ui-session-'+(++seq),list:async()=>structuredClone(window.cuppingFixture.sessions),save:async(batch,id,form,version,locking)=>{
 const errors=formProblems(form,record.roastDate,locking);if(errors.length)throw Error(errors.join('；'));const old=window.cuppingFixture.sessions.find(s=>s.id===id);if(old?.status==='locked')throw Error('已鎖定');
 const result={id,batchId:batch,form:structuredClone(form),status:locking?'locked':'draft',method:'solo',roastColor:'unmeasured',version:'session-version-'+(++seq),roastFingerprint:await roastFingerprint(record),roastSnapshot:roastIdentity(record),referenceSnapshot:{flavorTop:'未揭露的既有風味<img src=x onerror=window.pwned=1>'}};
@@ -49,6 +49,9 @@ async function selectWords(page) {
         await journal.locator('summary').click();
         assert.doesNotMatch(await journal.innerText(),/柑橘|未揭露的既有風味/);
         await page.setViewportSize({width:390,height:844});
+        await journal.locator('[name=date]').fill('2026-10-24');
+        assert.match(await journal.innerText(),/烘焙後第 7 天/);
+        assert.equal(await journal.locator('section').count(),0);
         for(const k of ['acid','sweet','bitter'])await journal.locator('[name='+k+']').selectOption('3');
         for(const [k,v] of Object.entries({flavor:'柑橘',mouthfeel:'滑順',aftertaste:'<b>回甘</b>'}))
             await journal.locator('[name='+k+']').fill(v);
@@ -60,6 +63,17 @@ async function selectWords(page) {
         assert.equal(await page.evaluate(()=>window.quickRows[0].note.blind),true);
         assert.match(await journal.innerText(),/相同用詞 ｜ 柑橘/);
         assert.equal(await journal.locator('article b').count(),0);
+        await journal.locator('section').waitFor();
+        assert.match(await journal.innerText(),/還需要 1 天/);
+        await page.evaluate(()=>{
+            const earlier=structuredClone(window.quickRows[0]);
+            earlier.note.date='2026-10-20';
+            window.quickRows.push(earlier);
+        });
+        await journal.getByRole('button',{name:/查看養豆趨勢/}).click();
+        await journal.getByText(/可供 AI 校準/).waitFor();
+        assert.match(await journal.innerText(),/柑橘（2\/2）/);
+        assert.equal(await journal.locator('section b').count(),0);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         assert.equal(await page.evaluate(()=>window.cuppingFixture.sessions.length),0);
         await page.reload();
