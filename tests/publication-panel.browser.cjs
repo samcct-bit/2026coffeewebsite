@@ -8,7 +8,7 @@ const fakeStore = [
     "import {workspaceRecord, preparePayload, buildPublicSnapshot} from '/js/publication_model.js';",
     "const id='publication-ui-test'; let pub={id,beanName:'測試莊園',origin:'哥倫比亞',roastLevel:'淺焙',machine:'盧貝斯1kg全熱風',roastDate:'2026-10-17',flavorTop:'原始花香',flavorMid:'原始蜂蜜',flavorBase:'原始回甘',storyCopy:'原本公開故事',process:'水洗',variety:'Java',rorDatapointsJson:JSON.stringify([{time:'00:00',bt:180,ror:8},{time:'01:00',bt:190,ror:6}]),timelineActionsJson:'[]'}; let draft=null, previous=null, seq=0;",
     "pub.fcTime='08:00';pub.dropTime='09:00';pub.tpTime='01:00';pub.chargeMassG=1000;pub.dropMassG=880;pub.rorDatapointsJson=JSON.stringify([{timeStr:'00:00',timeS:0,beanTemp:180,ror:8,note:''},{timeStr:'08:00',timeS:480,beanTemp:190,ror:6,note:''},{timeStr:'09:00',timeS:540,beanTemp:196,ror:6,note:''}]);",
-    "const current=()=>({...workspaceRecord(id,pub,draft),greenLotId:'test-lot'});",
+    "const current=()=>({...workspaceRecord(id,pub,draft),greenLotId:'test-lot',machine:'盧貝斯 1.2kg 近紅外線'});",
     "let lots=[];",
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
@@ -150,6 +150,14 @@ const server = http.createServer(async (req, res) => {
         await page.evaluate(()=>window.refreshCoffeeWorkspace());
         await page.click('#comparison-panel summary');
         await page.selectOption('#compare-roast','prior');
+        const decision=page.locator('#roast-decision');
+        await decision.getByText('將本鍋設為個人基準').click();
+        await decision.getByText(/已選本鍋/).waitFor();
+        await decision.getByText('比較四台設備與推薦基準').click();
+        await decision.getByText(/已核對 1 鍋/).waitFor();
+        assert.match(await decision.innerText(),/尚無跨日穩定/);
+        await decision.getByText(/疊圖 2026-10-01/).click();
+        assert.ok(await page.isChecked('#align-fc'));
         await page.check('#align-fc');
         await page.waitForSelector('#comparison-output canvas');
         assert.match(await page.innerText('#comparison-output'),/同時點 3 組/);

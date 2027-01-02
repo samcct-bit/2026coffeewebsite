@@ -1,4 +1,5 @@
 import {tastingReport} from './tasting_model.js';
+import {decisionPanel} from './decision_panel.js';
 import {tastingTimeline} from './tasting_timeline.js';
 import { candidates, compare, curve, calibration, evidence } from './roast_comparison.js';
 import { CATEGORY_NAMES } from './cupping_model.js';
@@ -102,7 +103,7 @@ export function comparisonPanel(root,record,rows,loadSessions,loadQuick) {
                 }
                 output.append(gold('本批減歷史 · 發展 '+format(data.devDelta,' 秒')+' · 同時點 '+data.n+' 組 · 平均 ROR 差 '+format(data.mean,' °C/min')));
                 if (!data.reasons.length && data.devDelta) output.append(note('本批發展時間較'+
-                    (data.devDelta>0?'長':'短')+'。下次固定設備、批號及投豆量，僅調整一爆後到下豆的時間，盲測比較甜感、厚薄和餘韻。'));
+                    (data.devDelta>0?'長':'短')+'。請先核對兩鍋杯測，再決定是否調整。'));
                 output.append(note(data.reasons.length?'只供目視，不送 AI：'+data.reasons.join('、'):
                     (data.lot?'同生豆 lot':'同款，未確認同 lot')+'。只比較共同時間點，不插值。請同時核對投豆量、探針與焙度。'));
                 comparison=data;
@@ -136,7 +137,10 @@ export function comparisonPanel(root,record,rows,loadSessions,loadQuick) {
         } catch { if(active) review.replaceChildren(note('無法讀取杯測，請確認登入狀態後再試。')); }
         finally { load.disabled=false; }
     };
-    details.append(label,note('本批｜'+summary(record,curve(record))),select,toggle,output,
+    const decision=decisionPanel(record,rows,()=>{loadChoices();return choices;},loadSessions,loadQuick,id=>{
+        select.value=id;align.checked=true;draw();output.scrollIntoView({block:'nearest'});
+    });
+    details.append(label,note('本批｜'+summary(record,curve(record))),decision,select,toggle,output,
         gold('杯測回饋'),note('取最近合格場次，每個詞須在至少兩杯出現。若有條件相符的異日複測，優先顯示兩場交集。'),load,link,review,status);
     root.append(details);
     report();
