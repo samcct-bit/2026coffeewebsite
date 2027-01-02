@@ -1,4 +1,5 @@
 import { workspaceRecord } from './publication_model.js';
+import {validate,reference} from './tasting_model.js';
 import { roastFingerprint, roastIdentity, formProblems, buildSensoryProfile } from './cupping_model.js';
 
 export function createCuppingService({ db, api, authenticate, publicationStore, uuid = () => crypto.randomUUID() }) {
@@ -46,5 +47,32 @@ export function createCuppingService({ db, api, authenticate, publicationStore, 
         return publicationStore.save(batch, { ...record, sensoryProfile: profile, cuppingSessionIds: [...ids],
             flavorTop: profile.flavor, flavorMid: profile.mouthfeel, flavorBase: profile.aftertaste, cuppingScore: 0 }, expectedWorkspace, 'cupping');
     }
-    return { list, save, adopt, newId: () => uuid() };
+    async function listQuick(batch){
+        await authenticate();
+        const snapshot=await getDocs(collection(db,'coffee_roast_drafts',checked(batch),'quick_tastings'));
+        return snapshot.docs.map(s=>({...s.data(),id:s.id})).sort((a,b)=>b.createdAt.seconds-a.createdAt.seconds);
+    }
+    async function saveQuick(batch,note,requestId=uuid()){
+        await authenticate();
+        const id=checked(batch.id),signature=await roastFingerprint(batch);
+        const target=doc(db,'coffee_roast_drafts',id,'quick_tastings',checked(requestId));
+        return runTransaction(db,async tx=>{
+            const old=await tx.get(target);
+            if(old.exists()){
+                const saved=old.data();
+                if(saved.signature===signature&&Object.keys(saved.note).every(k=>saved.note[k]===note[k]))return saved;
+                throw Error('這杯已儲存且內容不同，請重新載入查看快記');
+            }
+            const [pub,draft]=await Promise.all([tx.get(doc(db,'coffee_roasts',id)),tx.get(doc(db,'coffee_roast_drafts',id))]);
+            if(!pub.exists()&&!draft.exists())throw Error('批次不存在');
+            const record=workspaceRecord(id,pub.data(),draft.data());
+            if(signature!==await roastFingerprint(record)||record._workspace.version!==batch._workspace.version||
+               record._workspace.publishedRevision!==batch._workspace.publishedRevision)throw Error('批次已變更，請重新載入');
+            validate(note,record.roastDate);
+            const row={batchId:id,signature,note,reference:await reference(record),createdAt:serverTimestamp()};
+            tx.set(target,row);
+            return row;
+        });
+    }
+    return { list, save, adopt, listQuick, saveQuick, newId: () => uuid() };
 }

@@ -1,3 +1,4 @@
+import {quickSummary} from './tasting_model.js';
 import { candidates, compare, curve, calibration, evidence } from './roast_comparison.js';
 import { CATEGORY_NAMES } from './cupping_model.js';
 import {batchLabel} from './day_plan.js';
@@ -37,10 +38,11 @@ function plot(canvas,data) {
     });
 }
 
-export function comparisonPanel(root,record,rows,loadSessions) {
+export function comparisonPanel(root,record,rows,loadSessions,loadQuick) {
     root.replaceChildren();
     if (!record) return null;
-    let chart,comparison,cup,active=true;
+    let chart,comparison,cup,quick,active=true;
+    const summaryEvidence=()=>({...evidence(comparison,cup),...(quick?{quick}:{})});
     let choices;
     const details=el('details');
     details.style.overflowWrap='anywhere';
@@ -69,16 +71,16 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     const review=el('div');
     review.id='calibration-output';
     review.setAttribute('aria-live','polite');
-    const load=el('button','讀取已鎖定杯測','text-sm rounded-lg border border-brass-gold/50 p-2 text-brass-gold');
+    const load=el('button','讀取已鎖定杯測與快記','text-sm rounded-lg border border-brass-gold/50 p-2 text-brass-gold');
     load.type='button';
     load.id='load-calibration';
     const link=el('a','開啟本批杯測 ↗','ml-3 text-sm underline');
     link.href='./cupping.html?id='+encodeURIComponent(record.id);
     const status=note('');
     function report() {
-        const e=evidence(comparison,cup);
+        const e=summaryEvidence();
         status.textContent='本次 AI 再分析將使用：'+['本批資料',e.history?'歷史數值差異':'',e.cup?'杯測比對統計':''].filter(Boolean).join('、')+
-            '。不傳送逐杯筆記與歷史批次名稱。切換批次後需重新選取。';
+            (quick?'、跨日單杯強度':'')+'。不傳送逐杯筆記與歷史批次名稱。切換批次後需重新選取。';
     }
     function draw() {
         chart?.destroy();
@@ -109,12 +111,17 @@ export function comparisonPanel(root,record,rows,loadSessions) {
     }
     select.onchange=align.onchange=draw;
     load.onclick=async()=>{
-        cup=null; report(); load.disabled=true;
+        cup=quick=null; report(); load.disabled=true;
         review.replaceChildren(note('正在核對杯測批次與烘焙資料…'));
         try {
             const data=await calibration(record,await loadSessions(record.id));
+            const notes=await loadQuick?.(record.id)||[];
+            const stats=await quickSummary(record,notes);
             if(!active) return;
+            quick=stats;
             review.replaceChildren();
+            if(stats)review.append(gold('單杯快記 · '+stats.days+' 天，平均強度（1–5）｜ 酸 '+stats.acid+' · 甜 '+stats.sweet+' · 苦 '+stats.bitter));
+            else if(notes.length)review.append(note('快記尚不納入 AI。需同批至少兩天、未看提示、無明顯異常，且各強度差不超過 1 級。'));
             if(data.count) {
                 cup=data;
                 review.append(gold((data.count===2?'不同日複測交集':'單場重複觀察')+' · '+data.dates.join('、')));
@@ -140,6 +147,6 @@ export function comparisonPanel(root,record,rows,loadSessions) {
             if(!select.value)return false;
             draw();details.scrollIntoView({block:'start'});return true;
         },
-        read:()=>active?evidence(comparison,cup):{},
+        read:()=>active?summaryEvidence():{},
         destroy(){ active=false; chart?.destroy(); root.replaceChildren(); }};
 }

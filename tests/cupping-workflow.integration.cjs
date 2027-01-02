@@ -20,6 +20,29 @@ before(async () => {
     store = createCuppingService({ db: adminDb, api, publicationStore: publication, authenticate: async () => 'coffee-site-admin' });
 });
 after(async () => { if (env) await env.cleanup(); });
+test('私人快記保留人工修改前的 AI 快照，僅可新增，與正式杯測分開',async()=>{
+    const id='quick-solo',before=await seed(id);
+    const updated=await publication.save(id,{...before,flavorTop:'手動調整',_prediction:{
+        topNote:'柑橘',midNote:'滑順',baseNote:'紅茶',generationStatus:'ai'}},before._workspace,'ai');
+    const note={date:'2026-10-20',acid:3,sweet:4,bitter:1,blind:true,flavor:'柑橘',mouthfeel:'滑順',aftertaste:'紅茶',concern:'無明顯異常'};
+    await assert.rejects(store.saveQuick(before,note),/批次已變更/);
+    await assert.rejects(store.saveQuick(updated,{...note,acid:0}),/強度/);
+    const saved=await store.saveQuick(updated,note,'retry-test');
+    await store.saveQuick(updated,note,'retry-test');
+    assert.equal((await store.listQuick(id)).length,1);
+    await assert.rejects(store.saveQuick(updated,{...note,acid:4},'retry-test'),/已儲存/);
+    assert.equal(saved.reference.source,'ai');
+    assert.equal(saved.reference.words,'柑橘、滑順、紅茶');
+    assert.equal((await store.list(id)).length,0);
+    const [entry]=await store.listQuick(id);
+    const path='coffee_roast_drafts/'+id+'/quick_tastings/'+entry.id;
+    await assertFails(api.getDoc(api.doc(publicDb,path)));
+    await assertFails(api.deleteDoc(api.doc(adminDb,path)));
+    await assertFails(api.updateDoc(api.doc(adminDb,path),{'note.sweet':2}));
+    await assertFails(api.setDoc(api.doc(adminDb,path+'x'),{...saved,note:{...note,acid:6}}));
+    await assertFails(api.setDoc(api.doc(publicDb,path+'y'),saved));
+    assert.equal((await api.getDoc(api.doc(publicDb,'coffee_roasts',id))).data().flavorTop,base.flavorTop);
+});
 test('提醒讀取身分只可讀日程，鎖定後停止，取消排程後移除',async()=>{
     const id='reminder-locked';
     const initial=await seed(id);

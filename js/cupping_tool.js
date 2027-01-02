@@ -7,7 +7,13 @@ const $ = id => document.getElementById(id);
 const element = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
 let batches = [], batch = null, sessions = [], current = null, form = blankForm(), words = {}, chosen = new Set(), busy = false, dirty = false, generation = 0;
 const message = text => { $('cupping-message').textContent = text; };
-function checkExit() { return !dirty || window.confirm('有未儲存的杯測觀察，確定離開目前表格？'); }
+import {quickJournal} from './quick_journal.js';
+const journalRoot=element('details');journalRoot.id='quick-journal';journalRoot.className='panel';journalRoot.hidden=true;
+$('session-panel').before(journalRoot);
+const journal=quickJournal(journalRoot,cuppingStore);
+$('reference-box').addEventListener('toggle',()=>{if($('reference-box').open)journal.markSeen();});
+window.addEventListener('coffee-logout',()=>journal.switchTo(null));
+function checkExit() { return !(dirty||journal.dirty()) || window.confirm('有未儲存的杯測觀察，確定離開目前表格？'); }
 function field(label, value, type, update, disabled = false) {
     const wrapper = element('label', label), input = element(type === 'textarea' ? 'textarea' : 'input');
     if (type !== 'textarea') input.type = type; else input.rows = 2;
@@ -117,6 +123,7 @@ async function renderComparison() {
 }
 async function chooseBatch(id) {
     batch = batches.find(item => item.id === id) || null; current = null; sessions = []; chosen.clear(); words = {}; form = {...blankForm(),greenLot:batch?.greenLotId || ''}; dirty = false;
+    journal.switchTo(batch);
     renderForm(); renderSessions(); $('profile-candidates').replaceChildren(); $('return-review').hidden = true;
     $('roast-context').textContent = batch ? `${batch.beanName} · 烘焙 ${batch.roastDate} · 焙色未量測 · 發展秒數 ${developmentSeconds(batch) ?? '未知（缺少有效一爆／下豆時間）'}` : '請選擇批次；杯測紀錄只供管理員查閱。';
     if (!batch) return;
@@ -166,6 +173,7 @@ $('adopt-profile').addEventListener('click', () => run(async () => {
     if (!window.confirm('採用將更新待審核草稿的風味／口感／餘韻，不直接發布；原有故事仍須人工核對。確定繼續？')) return;
     const saved = await cuppingStore.adopt(batch.id, selected.map(s => s.id), words, batch._workspace);
     batch = saved; batches = batches.map(item => item.id === saved.id ? saved : item);
+    if(!journal.dirty()){journal.switchTo(batch);journal.markSeen();}
     $('return-review').href = './roast_db.html?id=' + encodeURIComponent(batch.id); $('return-review').hidden = false;
     message('已採用為私有草稿，公開網站未更動。請回後台審核發布；單人描述不產生 SCA 分數。');
 }));
@@ -176,7 +184,7 @@ $('cupping-session').addEventListener('change', () => {
 });
 $('new-session').addEventListener('click', () => { if (!checkExit()) return; current = null; form = {...blankForm(),greenLot:batch?.greenLotId || ''}; dirty = false; $('cupping-session').value = ''; renderForm(); });
 $('refresh-cupping').addEventListener('click', () => run(refresh));
-window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (dirty||journal.dirty()) { event.preventDefault(); event.returnValue = ''; } });
 new MutationObserver(() => { const allowed = $('password-overlay').style.display === 'none'; $('cupping-tool').inert = !allowed; if (!allowed) message('登入已到期，請重新登入；尚未儲存的表格仍保留。'); }).observe($('password-overlay'), { attributes: true, attributeFilter: ['style'] });
 $('login-form').addEventListener('submit', async event => {
     event.preventDefault(); const button = event.target.querySelector('button'); button.disabled = true;

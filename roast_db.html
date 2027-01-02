@@ -690,7 +690,8 @@
             document.getElementById('dashboard-detail').hidden = !rec;
             comparison?.destroy();
             comparison=comparisonPanel(document.getElementById('comparison-panel'),rec,roastingDatabase,
-                async batch=>(await import('./js/cupping_store.js')).cuppingStore.list(batch));
+                async batch=>(await import('./js/cupping_store.js')).cuppingStore.list(batch),
+                async batch=>(await import('./js/cupping_store.js')).cuppingStore.listQuick?.(batch));
             document.getElementById('record-status').textContent = rec ? '' :
                 message || (id == null ? '尚無烘焙紀錄' : '查無指定批次：' + (id || '空白 ID') + '，請從列表選取。');
             document.getElementById('obsidian-output-container').classList.add('hidden');
@@ -1393,14 +1394,14 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
                     referenceConflicts: [...new Set([...(record.referenceConflicts || []), ...(flavor.referenceConflicts || [])])],
                     aiRorDiagnosis: { ...diagnosis, calibration },
                     aiAnalyzedAt: new Date().toISOString(),
-                    aiAnalysisVersion: 'calibration-v5',
+                    aiAnalysisVersion: 'calibration-v6',
                     aiGenerationStatus: flavor.generationStatus || 'unknown',
                     aiGenerationWarning: flavor.generationWarning || '',
                     rorQualityScore: qualityScore,
                     rorDatapoints: rorPoints,
                     timelineActions
                 };
-                const dataToSave = { ...updatedRecord };
+                const dataToSave = { ...updatedRecord, _prediction:flavor };
                 dataToSave.rorDatapointsJson = JSON.stringify(rorPoints);
                 dataToSave.timelineActionsJson = JSON.stringify(timelineActions);
                 delete dataToSave.rorDatapoints;
@@ -1485,6 +1486,7 @@ ${poetry.tasting || `${rec.beanName}，風味細膩而層次分明，職人烘�
             if (editingRecordSnapshot) {
                 editingRecordSnapshot.greenBeanResearch = result.greenBeanResearch || null;
                 editingRecordSnapshot.aiGenerationStatus = result.generationStatus || 'unknown';
+                editingRecordSnapshot._prediction=result;
                 editingRecordSnapshot.aiGenerationWarning = result.generationWarning || '';
                 editingRecordSnapshot.referenceConfidence = result.referenceConfidence || 'none';
                 editingRecordSnapshot.referenceSources = result.referenceSources || [];

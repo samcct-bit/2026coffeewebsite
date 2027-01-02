@@ -1099,6 +1099,7 @@
                 if (editingRecordId && !editingWorkspace) throw new Error('尚未成功載入原紀錄，請重新登入並載入後再儲存');
                 if (pendingAIResult) {
                     newRecord.aiGenerationStatus = pendingAIResult.generationStatus || 'unknown';
+                    newRecord._prediction=pendingAIResult;
                     newRecord.aiGenerationWarning = pendingAIResult.generationWarning || '';
                 }
                 await publicationStore.save(saveId, newRecord, editingWorkspace || publicationStore.newContext(), pendingAIResult ? 'ai' : 'roast');

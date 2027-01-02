@@ -111,3 +111,11 @@ test('label flavor limit includes separators', () => {
     assert.ok(Array.from(note).length <= 13);
     assert.ok(!note.endsWith('、'));
 });
+test('跨日快記僅送出數字摘要並限制因果推測',()=>{
+    const ctx=engine();
+    const quick={days:2,acid:4,sweet:2.5,bitter:1,note:'秘密風味'};
+    const prompt=ctx._eventEvidence({calibration:{quick}});
+    assert.match(prompt,/跨日快記 2 天/);
+    assert.doesNotMatch(prompt,/秘密風味/);
+    assert.doesNotMatch(ctx._eventEvidence({calibration:{quick:{...quick,days:1}}}),/跨日快記/);
+});

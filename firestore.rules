@@ -261,6 +261,29 @@ service cloud.firestore {
         || (request.resource.data.draftVersion != resource.data.draftVersion && archivedDraft(document)));
       allow delete: if isCoffeeAdmin() && archivedDraft(document);
     }
+    match /coffee_roast_drafts/{batch}/quick_tastings/{session} {
+      function intensity(v) { return v is int && v >= 1 && v <= 5; }
+      function observed(v) { return v is string && v.size() <= 100 && nonBlank(v); }
+      function validQuick() {
+        let r=request.resource.data;
+        let n=r.note;
+        let ref=r.reference;
+        return r.keys().hasOnly(['batchId','signature','note','reference','createdAt'])
+          && r.batchId==batch && r.signature is string && r.signature.size()==64 && r.createdAt==request.time
+          && ref is map && ref.keys().hasOnly(['source','words']) && ref.source in ['ai','reference']
+          && ref.words is string && ref.words.size()<=500
+          && n is map && n.keys().hasOnly(['date','blind','acid','sweet','bitter','flavor','mouthfeel','aftertaste','concern'])
+          && n.blind is bool && n.date is string && n.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && intensity(n.acid) && intensity(n.sweet) && intensity(n.bitter)
+          && observed(n.flavor) && observed(n.mouthfeel) && observed(n.aftertaste)
+          && n.concern in ['無明顯異常','草青','焦苦','乾澀','木質','其他','不確定']
+          && (exists(/databases/$(database)/documents/coffee_roast_drafts/$(batch))
+              || exists(/databases/$(database)/documents/coffee_roasts/$(batch)));
+      }
+      allow read: if isCoffeeAdmin();
+      allow create: if isCoffeeAdmin() && validQuick();
+      allow update, delete: if false;
+    }
     match /coffee_roast_drafts/{batch}/cupping_sessions/{session} {
       allow read: if isCoffeeAdmin();
       allow create: if isCoffeeAdmin() && validCuppingSession(batch) && request.resource.data.createdAt == request.time;

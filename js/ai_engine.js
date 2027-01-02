@@ -65,7 +65,7 @@ const BRAND_SYSTEM_PROMPT = `你是「金成淬」精品咖啡品牌的首席品
 // ──────────────────────────────────────────────
 const CACHE_PREFIX = '_gskai_cache_';
 const CACHE_TTL_MS = 72 * 60 * 60 * 1000; // 72 小時 TTL（改用 localStorage 跨分頁保留）
-const CACHE_KEY_VERSION = 'calibration-v5';
+const CACHE_KEY_VERSION = 'calibration-v6';
 const RESEARCH_CACHE_PREFIX = '_gskai_green_research_';
 const RESEARCH_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RESEARCH_SCHEMA_VERSION = 'green-reference-v1';
@@ -683,6 +683,11 @@ function _eventEvidence(data) {
         if (Number.isFinite(stated) && Math.abs(stated-ratio)>0.5) lines.push('填報 DTR 與事件差逾 0.5 個百分點，先核對時間，暫不推論發展程度');
     } else lines.push('事件不完整或順序不符，發展秒數未知');
     const h=data.calibration?.history, c=data.calibration?.cup;
+    const q=data.calibration?.quick;
+    if(Number.isInteger(q?.days)&&q.days>=2&&[q.acid,q.sweet,q.bitter].every(n=>Number.isFinite(n)&&n>=1&&n<=5)){
+        lines.push('本批單人跨日快記 '+q.days+' 天，平均強度（1至5）酸 '+q.acid+'、甜 '+q.sweet+'、苦 '+q.bitter+
+            '。僅作次要線索，非品質分數或正式杯測，不能由強度推定風味詞或瑕疵。先排除沖煮差異，再提出下一鍋只改一項的驗證建議。');
+    }
     if (Number.isFinite(h?.mean) && Number.isInteger(h.n) && h.n>=3) {
         lines.push(`同設備${h.lot?'同 lot':'同豆款（lot 未確認）'}，以${h.align?'一爆':'入豆'}對齊，${h.n} 組同時點，本批減對照平均 ROR 差 ${h.mean} °C/min`+
             (Number.isFinite(h.devDelta)?`，發展時間差 ${h.devDelta} 秒`:'')+'。不代表改善或因果，建議一次只改一個變因。');
@@ -922,7 +927,8 @@ ${_eventEvidence(beanData)}
             referenceConflicts: greenBeanResearch.conflicts
         };
         const groundedResult = _groundFlavorResult(result, fallback, greenBeanResearch);
-        const constrainedResult = { ..._fitFlavorNotes(groundedResult), generationStatus: 'ai' };
+        const constrainedResult = { ..._fitFlavorNotes(groundedResult), generationStatus: 'ai',
+            mixedReference:['topNote','midNote','baseNote'].some(k=>!parsed[k]||parsed[k]!==groundedResult[k]) };
         // ── 寫入快取 ──
         _writeCache(cacheKey, constrainedResult);
         console.log(`[AI Cache WRITE] ${name} · ${origin}`);

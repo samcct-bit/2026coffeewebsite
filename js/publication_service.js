@@ -3,6 +3,7 @@ import { buildSensoryProfile,roastFingerprint } from './cupping_model.js';
 import {newest} from './day_plan.js';
 import {batchSync} from './batch_sync.js';
 import {lotId} from './green_lots.js';
+import {prediction} from './tasting_model.js';
 
 // SDK dependencies are injected so emulator tests exercise the same transactions as the browser.
 export function createPublicationService({ db, api, authenticate, uuid = () => crypto.randomUUID() }) {
@@ -134,6 +135,10 @@ export function createPublicationService({ db, api, authenticate, uuid = () => c
                 if(patch.machine&&!original.originalMachine)payload.originalMachine=original.machine||'未提供';
             }else payload=preparePayload(record);
             if (!payload.beanName || !payload.roastDate) throw new Error('草稿需要豆名與烘焙日期');
+            if(source==='ai'&&record?._prediction){
+                const words=prediction(record._prediction);
+                payload.aiTastingReference=words?{words,signature:await roastFingerprint({...payload,id})}:null;
+            }
             const reminder=await planReminder(tx,id,payload,draft?.payload);
             await reserve(tx,id,draft?.payload,payload,(!draft||draft.payload?.inboxPending===true)&&!published&&source==='roast'&&!!payload.quickToken&&payload.autoBatch===true);
             reminder();
