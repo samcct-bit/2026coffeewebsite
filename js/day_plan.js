@@ -2,7 +2,7 @@ import {validDate} from './cupping_model.js';
 import {machineKey} from './machines.js';
 
 export function numberOf(r) {
-    const n=Number(r.batchNumber ?? r.importSource?.row?.batch_sequence);
+    const n=Number(r.batchNumber ?? r.importSource?.row?.batch_sequence ?? r.batchSequence ?? r.sourceImport?.batchSequence);
     return Number.isInteger(n)&&n>0&&n<=9999?n:0;
 }
 const clock=r=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.roastTime)?r.roastTime:'';

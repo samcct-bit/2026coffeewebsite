@@ -25,11 +25,12 @@ export async function roastFingerprint(record) {
     const data = new TextEncoder().encode(JSON.stringify(roastIdentity(record)));
     return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(n => n.toString(16).padStart(2, '0')).join('');
 }
+export function roastSeconds(value) {
+    const match = /^(\d{1,3}):([0-5]?\d)$/.exec(String(value ?? '').trim());
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
 export function developmentSeconds(record) {
-    const seconds = value => {
-        const match = /^(\d{1,3}):([0-5]\d)$/.exec(String(value || ''));
-        return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-    };
+    const seconds = roastSeconds;
     const start = seconds(record.fcTime), end = seconds(record.dropTime);
     return start !== null && start > 0 && end !== null && end >= start ? end - start : null;
 }

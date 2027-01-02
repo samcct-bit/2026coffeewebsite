@@ -8,7 +8,7 @@ const fakeStore = [
     "import {workspaceRecord, preparePayload, buildPublicSnapshot} from '/js/publication_model.js';",
     "const id='publication-ui-test'; let pub={id,beanName:'測試莊園',origin:'哥倫比亞',roastLevel:'淺焙',machine:'盧貝斯1kg全熱風',roastDate:'2026-10-17',flavorTop:'原始花香',flavorMid:'原始蜂蜜',flavorBase:'原始回甘',storyCopy:'原本公開故事',process:'水洗',variety:'Java',rorDatapointsJson:JSON.stringify([{time:'00:00',bt:180,ror:8},{time:'01:00',bt:190,ror:6}]),timelineActionsJson:'[]'}; let draft=null, previous=null, seq=0;",
     "pub.fcTime='08:00';pub.dropTime='09:00';pub.tpTime='01:00';pub.chargeMassG=1000;pub.dropMassG=880;pub.rorDatapointsJson=JSON.stringify([{timeStr:'00:00',timeS:0,beanTemp:180,ror:8,note:''},{timeStr:'08:00',timeS:480,beanTemp:190,ror:6,note:''},{timeStr:'09:00',timeS:540,beanTemp:196,ror:6,note:''}]);",
-    "const current=()=>({...workspaceRecord(id,pub,draft),greenLotId:'test-lot',machine:'盧貝斯 1.2kg 近紅外線'});",
+    "const current=()=>({...workspaceRecord(id,pub,draft),greenLotId:window.missingLot?'':'test-lot',machine:'盧貝斯 1.2kg 近紅外線'});",
     "let lots=[];",
     "window.publicationTest={public:()=>JSON.parse(JSON.stringify(pub)),private:()=>draft,operations:[]};",
     "const check=ctx=>{if(ctx.version!==(draft?.draftVersion||null))throw Error('版本衝突');};",
@@ -71,12 +71,30 @@ const server = http.createServer(async (req, res) => {
         await page.goto('http://127.0.0.1:5501/roast_db.html?id=publication-ui-test', { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '草稿審核與發布' }).waitFor();
         await page.click('#lot-center > summary');
+        await page.getByText('歷史資料盤點 · 2 鍋').waitFor();
+        await page.setViewportSize({width:390,height:844});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        await page.setViewportSize({width:1280,height:900});
+        await page.getByLabel('依資料缺口篩選').selectOption('Lot 未建檔');
+        await page.getByText('帶入勾選鍋的候選 Lot').click();
+        await page.getByText(/請只勾選有相同單一候選/).waitFor();
+        await page.getByLabel('依資料缺口篩選').selectOption('');
         await page.click('#lot-center details summary');
         await page.fill('#lot-center [aria-label="生豆批號"]','test-lot');
         await page.fill('#lot-center [aria-label="生豆名稱"]','測試莊園');
         await page.fill('#lot-center [aria-label="私人備註"]','<b>私人資料</b>');
         await page.getByText('儲存 Lot',{exact:true}).click();
         await page.getByText(/1 個使用中 Lot/).waitFor();
+        await page.evaluate(()=>{window.missingLot=true;return window.refreshCoffeeWorkspace()});
+        await page.getByLabel('依資料缺口篩選').selectOption('有單一候選');
+        await page.getByText('勾選篩選結果',{exact:true}).click();
+        await page.getByText('帶入勾選鍋的候選 Lot').click();
+        await page.getByText('預覽變更',{exact:true}).click();
+        await page.getByText(/確認儲存 2 鍋草稿/).waitFor();
+        await page.getByText('勾選篩選結果',{exact:true}).click();
+        assert.equal(await page.getByLabel('指定 Lot').inputValue(),'');
+        assert.equal(await page.getByText(/確認儲存 2 鍋草稿/).count(),0);
+        await page.evaluate(()=>{window.missingLot=false;return window.refreshCoffeeWorkspace()});
         await page.selectOption('#lot-center [aria-label="依 Lot 篩選"]','lot:test-lot');
         await page.getByText('比較同款',{exact:true}).first().click();
         await page.getByText('疊圖比較',{exact:true}).first().click();

@@ -6,10 +6,8 @@ import { earlierSameDay,newest } from './day_plan.js';
 const text = v => String(v ?? '').normalize('NFC').trim().toLowerCase();
 const known = v => !['','設備','未提供','未知','無','-','n/a','未記錄'].includes(text(v));
 const numeric = v => (typeof v==='number' || (typeof v==='string' && v.trim())) && Number.isFinite(Number(v)) ? Number(v) : null;
-export function seconds(v) {
-    const m = /^(\d{1,3}):([0-5]\d)$/.exec(text(v));
-    return m ? 60*Number(m[1])+Number(m[2]) : null;
-}
+import {roastSeconds as seconds} from './cupping_model.js';
+export {seconds};
 export function curve(record) {
     const points = Array.isArray(record.rorDatapoints) ? record.rorDatapoints : [];
     const seen = new Map();

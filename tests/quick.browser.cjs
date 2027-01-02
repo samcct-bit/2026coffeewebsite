@@ -109,6 +109,7 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.evaluate(()=>window.offline=true);
  await p.click(submit);
  await status('待重試 1');
+ await p.waitForSelector(submit+':enabled');
  assert.equal(await p.locator('#quick-list a[download]').count(),1);
  await p.goto(base+'/roast_db.html');
  await p.waitForSelector('#pending-notice a');
@@ -127,6 +128,7 @@ const {chromium}=require('C:/Users/samcc/.cache/codex-runtimes/codex-primary-run
  await p.evaluate(()=>window.mismatch=false);
  await p.getByText('重試此筆').click();
  await p.waitForSelector('#quick a[href*="roast_db"]');
+ await p.waitForSelector('#send-quick:enabled');
  assert.equal(await p.locator('#quick-list button').count(),0);
  const verified=await p.evaluate(()=>JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('roast_'))]));
  assert.equal(verified.batchNumber,1);

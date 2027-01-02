@@ -40,3 +40,23 @@ test('阻止衝突鍋次、無效值、未核對照片與跨名稱誤配',()=>{
     assert.equal(model.codeOf(' ＡＢＣ '),'abc');
     assert.throws(()=>model.lotData({code:'a',bean:'b',received:'2026-02-30'}));
 });
+test('盤點限制候選，排除封存、晚到、不同豆與已填批號',()=>{
+    const row={...a,greenLotId:''};
+    const lot={bean:'花園',code:'ABC',received:'2026-11-30'};
+    const later={...lot,received:'2026-12-02'};
+    const [first,second]=model.inventory([row,b],[lot,later,{...lot,archived:true},{...lot,bean:'不同'}]);
+    assert.deepEqual(first.options,[lot]);assert.equal(first.same,1);
+    assert.deepEqual(second.options,[]);
+    assert.throws(()=>model.planChanges([row],[{row}],{lot:later}),/到貨日/);
+    assert.ok(model.inventory([row],[lot,{...lot,code:'B'}])[0].issues.includes('多個候選'));
+    assert.equal(model.inventory([{...row,inboxPending:true}],[lot])[0].options.length,0);
+});
+test('舊批次時間格式與來源序號可讀，不覆蓋手動鍋次',async()=>{
+    const {numberOf}=await import('../js/day_plan.js');
+    for(const [fcTime,dropTime] of [['11:30',' 12:08'],['9:30','10:8']])
+        assert.equal(ror.curve({...a,fcTime,dropTime}).dev,38);
+    assert.equal(ror.seconds('7:60'),null);
+    assert.equal(numberOf({batchSequence:'3'}),3);
+    assert.equal(numberOf({sourceImport:{batchSequence:4}}),4);
+    assert.equal(numberOf({batchNumber:2,batchSequence:'3'}),2);
+});

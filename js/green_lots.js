@@ -2,6 +2,8 @@ import {machines,machineKey} from './machines.js';
 import {numberOf,newest} from './day_plan.js';
 import {groupId} from './catalogue.js';
 import {validDate} from './cupping_model.js';
+import {curve} from './roast_comparison.js';
+import {blockers} from './decision.js';
 
 export function codeOf(value){
     return String(value??'').normalize('NFKC').trim().toLowerCase();
@@ -41,6 +43,33 @@ export function lotStore({db,api,authenticate}){
 export function category(row){
     return machines[machineKey(row.machine)]||'待歸類';
 }
+export function inventory(rows,lots){
+    const active=lots.filter(l=>!l.archived);
+    const groups=new Map();
+    for(const row of rows){
+        const key=groupId(row);
+        groups.set(key,(groups.get(key)||0)+1);
+    }
+    return rows.map(row=>{
+        const issues=blockers(row),ready=!issues.length&&!row.inboxPending,c=curve(row);
+        const lot=codeOf(row.greenLotId);
+        if(lot&&!lots.some(l=>codeOf(l.code)===lot))issues.push('Lot 未建檔');
+        if(category(row)!=='待歸類'&&category(row)!==row.machine)issues.push('設備別名');
+        if(!numberOf(row))issues.push('缺鍋次');
+        if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.roastTime||''))issues.push('缺入豆時間');
+        if(!(Number(row.dropMassG)>0))issues.push('缺下豆量');
+        if(c.missing)issues.push('曲線有缺點');
+        if(row.inboxPending)issues.push('照片待核對');
+        const options=!lot&&typeof row.beanName==='string'&&row.beanName.trim()&&validDate(row.roastDate)&&!row.inboxPending?
+            active.filter(l=>groupId(row)===groupId({beanName:l.bean})&&
+                (!l.received||validDate(l.received)&&l.received<=row.roastDate)):[];
+        const same=row.beanName?groups.get(groupId(row))-1:0;
+        if(!lot&&same)issues.push('同款待核批號');
+        if(options.length===1)issues.push('有單一候選');
+        if(options.length>1)issues.push('多個候選');
+        return {row,issues,options,same,ready};
+    });
+}
 export function related(a,b){
     if(a.id===b.id)return '';
     const sameBean=a.beanName&&b.beanName&&groupId(a)===groupId(b);
@@ -59,6 +88,7 @@ export function planChanges(rows,selected,options){
         if(r.inboxPending)throw Error('請先完成照片核對');
         if(options.lot){
             if(options.lot.archived)throw Error('此 Lot 已封存');
+            if(options.lot.received&&options.lot.received>r.roastDate)throw Error('Lot 到貨日晚於烘焙日，請核對日期');
             if(groupId(r)!==groupId({beanName:options.lot.bean})&&!options.allowOther)
                 throw Error('豆名與 Lot 不同，請核對來源後再允許跨名稱指定');
             patch.greenLotId=options.lot.code;

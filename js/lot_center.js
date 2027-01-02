@@ -1,6 +1,6 @@
 import {machines,machineKey} from './machines.js';
 import {batchLabel,numberOf} from './day_plan.js';
-import {category,codeOf,lotData,planChanges,peers,related} from './green_lots.js';
+import {category,codeOf,lotData,planChanges,peers,related,inventory} from './green_lots.js';
 import {compare} from './roast_comparison.js';
 
 const names={greenLotId:'Lot',machine:'設備',roastTime:'入豆',batchNumber:'鍋次',restDays:'養豆天數'};
@@ -91,6 +91,14 @@ export function lotCenter(root,store,reload,showPair){
         const equipment=input(tools,'依設備篩選','select',[['','全部設備'],['pending','全部待歸類'],...Object.entries(machines),
             ...raw.map(m=>['raw:'+m,'待歸類 · '+(m||'未提供')])]);
         const count=el('p'),list=el('div',null,'max-h-96 overflow-auto');
+        const audit=inventory(rows,lots);
+        const tags=[...new Set(audit.flatMap(a=>a.issues))];
+        const issue=input(tools,'依資料缺口篩選','select',[['','全部紀錄'],...tags.map(t=>[t,t+' · '+audit.filter(a=>a.issues.includes(t)).length+' 鍋'])]);
+        const summary=el('div',null,card);summary.id='history-audit';
+        summary.append(el('h3','歷史資料盤點 · '+rows.length+' 鍋','font-bold text-brass-gold'),
+            el('p','符合個人基準資料條件 '+audit.filter(a=>a.ready).length+' 鍋。杯測與跨鍋可比性另行核對。'),
+            el('p','依缺口篩選後再勾選。Lot 僅按豆名及到貨日提出候選，請對照進貨單或袋標。設備別名可在下方批次統一。','text-sm text-gray-300'));
+        host.append(summary);
         const compareBox=el('div');compareBox.id='lot-comparison';
         host.append(tools,count,list,compareBox);
         const edit=el('div',null,card);
@@ -105,6 +113,13 @@ export function lotCenter(root,store,reload,showPair){
         const preview=el('div');preview.setAttribute('aria-live','polite');
         const report=el('div');report.setAttribute('role','status');
         const entries=[];
+        let suggested=false;
+        function resetCandidate(){
+            if(!suggested)return;
+            suggested=false;lot.value='';preview.replaceChildren();
+            count.textContent='勾選已變更，請重新帶入候選 Lot。';
+        }
+        lot.onchange=()=>{suggested=false;};
         function show(r){
             compareBox.replaceChildren(el('h3','比較基準 · '+r.beanName+' · '+batchLabel(r),'mt-4 text-brass-gold'));
             const matches=peers(r,rows);
@@ -121,8 +136,10 @@ export function lotCenter(root,store,reload,showPair){
             compareBox.scrollIntoView({block:'nearest'});
         }
         function draw(){
+            resetCandidate();
             entries.length=0;list.replaceChildren();preview.replaceChildren();compareBox.replaceChildren();
-            for(const r of rows){
+            for(const {row:r,issues,options,same} of audit){
+                if(issue.value&&!issues.includes(issue.value))continue;
                 if(filter.value==='missing'&&codeOf(r.greenLotId)||filter.value.startsWith('lot:')&&filter.value.slice(4)!==codeOf(r.greenLotId))continue;
                 const m=equipment.value;
                 if(m&&(m==='pending'?category(r)!=='待歸類':m.startsWith('raw:')?m.slice(4)!==(r.machine||''):machineKey(r.machine)!==m))continue;
@@ -133,6 +150,9 @@ export function lotCenter(root,store,reload,showPair){
                 item.append(label,el('p',[(r.greenLotId||'缺 Lot'),r.machine||'未提供',category(r)===r.machine?'':'→ '+category(r),
                     r.originalMachine?'原設備 '+r.originalMachine:'',r.inboxPending?'收件匣待核對':''].filter(Boolean).join(' · '),'text-sm text-gray-300'));
                 const actions=el('div',null,'grid grid-cols-2 md:grid-cols-4 gap-2 items-end mt-1');
+                if(issues.length)item.append(el('p',issues.join(' · '),'text-xs text-amber-200'));
+                if(!codeOf(r.greenLotId)&&same)item.append(el('p','另有 '+same+' 鍋同款，可按「比較同款」核對。','text-xs'));
+                if(options.length)item.append(el('p','候選 Lot ｜ '+options.map(l=>l.code+' '+(l.received||'到貨日未填')).join('、'),'text-sm'));
                 const time=input(actions,'補登入豆時間','time'),batch=input(actions,'補登鍋次','number');
                 batch.min=1;batch.max=9999;batch.placeholder=String(numberOf(r)||'');
                 time.disabled=batch.disabled=cb.disabled;
@@ -140,19 +160,32 @@ export function lotCenter(root,store,reload,showPair){
                 const link=el('a','開啟紀錄','underline py-2 text-center');
                 link.href='./roast_db.html?id='+encodeURIComponent(r.id);
                 actions.append(button('比較同款',()=>show(r)),link);
-                item.append(actions);list.append(item);entries.push({row:r,cb,time,batch});
+                item.append(actions);list.append(item);entries.push({row:r,cb,time,batch,options});
             }
             count.textContent='符合 '+entries.length+' 鍋 · 切換篩選會清除勾選和未儲存的逐鍋輸入';
         }
-        search.oninput=filter.onchange=equipment.onchange=draw;
+        search.oninput=filter.onchange=equipment.onchange=issue.onchange=draw;
         list.oninput=edit.oninput=()=>preview.replaceChildren();
+        list.onchange=resetCandidate;
         const selectAll=button('勾選篩選結果',()=>{
+            resetCandidate();
             if(entries.length>30){count.textContent='請縮小範圍至 30 鍋內';return;}
             const all=entries.every(e=>e.cb.checked||e.cb.disabled);
             for(const e of entries)e.cb.checked=!all&&!e.cb.disabled;
             preview.replaceChildren();
         });
-        count.after(selectAll);
+        const suggest=button('帶入勾選鍋的候選 Lot',()=>{
+            preview.replaceChildren();report.replaceChildren();
+            const picked=entries.filter(e=>e.cb.checked);
+            const target=picked[0]?.options[0];
+            lot.value='';allow.checked=false;
+            if(!target||picked.some(e=>e.options.length!==1||e.options[0]!==target)){
+                count.textContent='請只勾選有相同單一候選的鍋次，無法判斷時請手動指定。';return;
+            }
+            lot.value=String(lots.indexOf(target));suggested=true;
+            count.textContent='已帶入 '+target.code+'，請核對下方「指定 Lot」與預覽變更，尚未儲存。';
+        });
+        count.after(selectAll,suggest);
         const prepare=button('預覽變更',()=>{
             preview.replaceChildren();report.replaceChildren();
             try{

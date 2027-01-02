@@ -63,8 +63,12 @@ async function main() {
             stage = route.startsWith('/index') ? 'mobile homepage' : 'mobile bean detail';
             await page.goto(origin + route, { waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => document.fonts.status === 'loaded');
-            await page.waitForFunction(() => document.getElementById('coffee-grid')?.children.length > 0 ||
-                document.getElementById('btn-view-ror')?.getAttribute('href')?.includes('id='));
+            if(route.startsWith('/index'))await page.locator('#coffee-grid a[href*="id="]').first().waitFor();
+            else {
+                await page.locator('#bean-detail').waitFor();
+                await page.locator('#public-curve polyline').first().waitFor({state:'attached'});
+                assert.equal(await page.locator('a[href*="roast_db"]').count(),0);
+            }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         }
         stage = 'page errors and write guard';
